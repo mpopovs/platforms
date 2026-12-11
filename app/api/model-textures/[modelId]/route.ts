@@ -196,3 +196,98 @@ export async function DELETE(
     );
   }
 }
+
+/**
+ * PATCH /api/model-textures/[modelId]
+ * Move a texture to another model in the same viewer.
+ */
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ modelId: string }> }
+) {
+  try {
+    const supabase = await createClient();
+    const { modelId } = await params;
+    const { textureId, targetModelId } = await request.json();
+
+    if (!modelId || !textureId || !targetModelId) {
+      return NextResponse.json(
+        { error: 'Model ID, texture ID, and target model ID are required' },
+        { status: 400 }
+      );
+    }
+
+    if (modelId === targetModelId) {
+      return NextResponse.json(
+        { error: 'Choose a different model' },
+        { status: 400 }
+      );
+    }
+
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const { data: models, error: modelsError } = await supabase
+      .from('viewer_models')
+      .select('id, viewer_id, viewers!inner(user_id)')
+      .in('id', [modelId, targetModelId]);
+
+    if (modelsError) throw modelsError;
+
+    const sourceModel = models?.find((model) => model.id === modelId);
+    const targetModel = models?.find((model) => model.id === targetModelId);
+
+    if (!sourceModel || !targetModel) {
+      return NextResponse.json(
+        { error: 'Model not found' },
+        { status: 404 }
+      );
+    }
+
+    if (
+      (sourceModel.viewers as any).user_id !== user.id ||
+      (targetModel.viewers as any).user_id !== user.id ||
+      sourceModel.viewer_id !== targetModel.viewer_id
+    ) {
+      return NextResponse.json(
+        { error: 'Textures can only be moved between models in the same viewer' },
+        { status: 403 }
+      );
+    }
+
+    const { data: texture, error: textureError } = await supabase
+      .from('model_textures')
+      .update({ model_id: targetModelId })
+      .eq('id', textureId)
+      .eq('model_id', modelId)
+      .select('id')
+      .single();
+
+    if (textureError || !texture) {
+      return NextResponse.json(
+        { error: 'Texture not found' },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'Texture moved successfully',
+    });
+  } catch (error: any) {
+    console.error('Error moving model texture:', error);
+    return NextResponse.json(
+      {
+        error: 'Failed to move texture',
+        details: error.message,
+      },
+      { status: 500 }
+    );
+  }
+}

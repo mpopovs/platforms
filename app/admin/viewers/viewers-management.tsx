@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Eye, Plus, Copy, Trash2, ExternalLink, ChevronRight, ChevronDown, Box, Images, Loader2, RefreshCw, School, LayoutGrid } from 'lucide-react';
+import { Eye, Plus, Copy, Trash2, ExternalLink, ChevronRight, ChevronDown, Box, Images, Loader2, MoveRight, RefreshCw, School, LayoutGrid } from 'lucide-react';
 import Link from 'next/link';
 import {
   createViewerAction,
@@ -68,6 +68,12 @@ function ViewerTexturesDialog({
   const [texturesByModel, setTexturesByModel] = useState<Record<string, Texture[]>>({});
   const [loading, setLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ texture: Texture; sourceModelId: string; x: number; y: number } | null>(null);
+  const [textureToMove, setTextureToMove] = useState<{ texture: Texture; sourceModelId: string } | null>(null);
+  const [targetModelId, setTargetModelId] = useState('');
+  const [movingId, setMovingId] = useState<string | null>(null);
+
+  const targetModels = models.filter((model) => model.id !== textureToMove?.sourceModelId);
 
   useEffect(() => {
     if (!open || models.length === 0) return;
@@ -116,11 +122,43 @@ function ViewerTexturesDialog({
     }
   };
 
+  const handleMove = async () => {
+    if (!textureToMove || !targetModelId) return;
+
+    const { texture, sourceModelId } = textureToMove;
+    setMovingId(texture.id);
+    try {
+      const response = await fetch(`/api/model-textures/${sourceModelId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ textureId: texture.id, targetModelId }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to move texture');
+      }
+
+      setTexturesByModel((previous) => ({
+        ...previous,
+        [sourceModelId]: previous[sourceModelId].filter((current) => current.id !== texture.id),
+        [targetModelId]: [texture, ...(previous[targetModelId] || [])],
+      }));
+      setTextureToMove(null);
+      setTargetModelId('');
+    } catch (error) {
+      console.error('Error moving texture:', error);
+      alert(error instanceof Error ? error.message : 'Failed to move texture');
+    } finally {
+      setMovingId(null);
+    }
+  };
+
   const totalCount = Object.values(texturesByModel).reduce((s, ts) => s + ts.length, 0);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto" onClick={() => setContextMenu(null)}>
         <DialogHeader>
           <div className="flex items-center justify-between">
             <div>
@@ -154,7 +192,28 @@ function ViewerTexturesDialog({
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {textures.map((texture, i) => (
-                      <div key={texture.id} className="relative group rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
+                      <div
+                        key={texture.id}
+                        className="relative group rounded-lg overflow-hidden border border-gray-200 bg-gray-50"
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          // Position relative to DialogContent (its transform makes it the containing
+                          // block for fixed/absolute descendants), adjusted for its own scroll offset.
+                          const container = event.currentTarget.closest('[data-slot="dialog-content"]') as HTMLElement | null;
+                          const rect = container?.getBoundingClientRect();
+                          const scrollLeft = container?.scrollLeft ?? 0;
+                          const scrollTop = container?.scrollTop ?? 0;
+                          const localX = (rect ? event.clientX - rect.left : event.clientX) + scrollLeft;
+                          const localY = (rect ? event.clientY - rect.top : event.clientY) + scrollTop;
+                          setContextMenu({
+                            texture,
+                            sourceModelId: model.id,
+                            x: Math.max(8, Math.min(localX, (rect?.width ?? window.innerWidth) - 224 + scrollLeft)),
+                            y: Math.max(8, Math.min(localY, (rect?.height ?? window.innerHeight) - 48 + scrollTop)),
+                          });
+                        }}
+                        title="Right-click to move this texture"
+                      >
                         <img
                           src={getStorageThumbnailUrl(texture.corrected_texture_url, { width: 300, height: 300 })}
                           alt={`Texture ${i + 1}`}
@@ -199,7 +258,64 @@ function ViewerTexturesDialog({
             })}
           </div>
         )}
+
+        {contextMenu && (
+          <div
+            role="menu"
+            className="absolute z-[60] w-52 rounded-md border bg-white p-1 shadow-lg"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              disabled={models.length < 2}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-400"
+              onClick={() => {
+                setTextureToMove({
+                  texture: contextMenu.texture,
+                  sourceModelId: contextMenu.sourceModelId,
+                });
+                setContextMenu(null);
+              }}
+            >
+              <MoveRight className="h-4 w-4" />
+              {models.length < 2 ? 'No other objects available' : 'Move to another object'}
+            </button>
+          </div>
+        )}
       </DialogContent>
+
+      <Dialog open={Boolean(textureToMove)} onOpenChange={(open) => {
+        if (!open && !movingId) {
+          setTextureToMove(null);
+          setTargetModelId('');
+        }
+      }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Move texture</DialogTitle>
+            <DialogDescription>Select the object that should use this texture.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <select
+              aria-label="Target object"
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              value={targetModelId}
+              onChange={(event) => setTargetModelId(event.target.value)}
+            >
+              <option value="">Choose an object</option>
+              {targetModels.map((model) => (
+                <option key={model.id} value={model.id}>{model.name}</option>
+              ))}
+            </select>
+            <Button className="w-full" onClick={handleMove} disabled={!targetModelId || movingId !== null}>
+              {movingId ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoveRight className="h-4 w-4 mr-2" />}
+              {movingId ? 'Moving...' : 'Move texture'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
