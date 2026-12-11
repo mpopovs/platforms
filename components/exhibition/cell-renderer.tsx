@@ -21,6 +21,8 @@ interface WaterfallDriverProps {
   speed: number;
   loopGap: number;
   paused: boolean;
+  /** The loop gap's text box (as tall as the gap, resting at the top of the grid), moved here to stay inside the gap. */
+  gapTextRef: RefObject<HTMLDivElement | null>;
 }
 
 /**
@@ -28,13 +30,20 @@ interface WaterfallDriverProps {
  * child of the shared <Canvas> with the default priority (0), so it always
  * runs before the priority-1 cell renderers draw that frame.
  */
-export function WaterfallDriver({ frameRef, speed, loopGap, paused }: WaterfallDriverProps) {
+export function WaterfallDriver({ frameRef, speed, loopGap, paused, gapTextRef }: WaterfallDriverProps) {
   useFrame((_, delta) => {
     const frame = frameRef.current;
     frame.period = waterfallLoopPeriod(loopGap);
     const step = paused ? 0 : Math.min(delta, MAX_FRAME_DELTA_SEC);
     // Also re-wraps the offset when the loop gap is shrunk live in the curation preview.
     frame.offset = advanceWaterfallProgress(frame.offset, speed, step, loopGap);
+
+    const gapText = gapTextRef.current;
+    if (gapText && loopGap > 0) {
+      // The gap sits directly above the grid, so it enters from the top as the grid moves down.
+      // translateY percentages are relative to the box's own height, which is the gap's height.
+      gapText.style.transform = `translateY(${(frame.offset / (frame.period - 1) - 1) * 100}%)`;
+    }
   });
   return null;
 }

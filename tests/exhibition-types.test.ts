@@ -12,11 +12,21 @@ import {
   WATERFALL_SPEED_MIN,
   WATERFALL_SPEED_MAX,
   WATERFALL_LOOP_GAP_MAX,
+  WATERFALL_LOOP_GAP_TEXT_MAX_LENGTH,
+  WATERFALL_LOOP_GAP_TEXT_SIZE_MIN,
+  WATERFALL_LOOP_GAP_TEXT_SIZE_MAX,
+  waterfallLoopGapTextFontSize,
+  contrastingTextColor,
   MODEL_SCALE_MIN,
   MODEL_SCALE_MAX,
   normalizeBackgroundColor,
   nextTextureChangeDelayMs,
   cyclingUsesInterval,
+  nextCycleIndex,
+  newestRotateCount,
+  DEFAULT_NEWEST_ROTATE_COUNT,
+  NEWEST_ROTATE_COUNT_MIN,
+  NEWEST_ROTATE_COUNT_MAX,
   normalizeRandomTextureTiming,
   RANDOM_TEXTURE_TIMING_SPREAD,
   normalizeTextureChangeBlink,
@@ -99,7 +109,16 @@ describe('normalizeWaterfallConfig', () => {
   });
 
   test('keeps valid settings and clamps speed and loop gap into the supported range', () => {
-    assert.deepEqual(normalizeWaterfallConfig({ enabled: true, speed: 12.5, loopGap: 30 }), { enabled: true, speed: 12.5, loopGap: 30 });
+    const valid = {
+      enabled: true,
+      speed: 12.5,
+      loopGap: 30,
+      loopGapText: 'Hello',
+      loopGapTextSize: 60,
+      loopGapTextColor: '#ffaa00',
+      loopGapTextFont: 'serif' as const,
+    };
+    assert.deepEqual(normalizeWaterfallConfig(valid), valid);
     assert.equal(normalizeWaterfallConfig({ enabled: true, speed: 0 }).speed, WATERFALL_SPEED_MIN);
     assert.equal(normalizeWaterfallConfig({ enabled: true, speed: 1000 }).speed, WATERFALL_SPEED_MAX);
     assert.equal(normalizeWaterfallConfig({ enabled: true, loopGap: -10 }).loopGap, 0);
@@ -108,6 +127,54 @@ describe('normalizeWaterfallConfig', () => {
 
   test('waterfall configs saved before loop gap existed stay seamless', () => {
     assert.equal(normalizeWaterfallConfig({ enabled: true, speed: 5 }).loopGap, 0);
+  });
+
+  test('loop gap text is empty for configs saved before it existed, and capped in length', () => {
+    assert.equal(normalizeWaterfallConfig({ enabled: true, loopGap: 30 }).loopGapText, '');
+    assert.equal(normalizeWaterfallConfig({ enabled: true, loopGapText: 42 } as any).loopGapText, '');
+    assert.equal(normalizeWaterfallConfig({ loopGapText: 'Line one\nLine two' }).loopGapText, 'Line one\nLine two');
+    assert.equal(
+      normalizeWaterfallConfig({ loopGapText: 'x'.repeat(WATERFALL_LOOP_GAP_TEXT_MAX_LENGTH + 50) }).loopGapText.length,
+      WATERFALL_LOOP_GAP_TEXT_MAX_LENGTH
+    );
+  });
+
+  test('loop gap text shrinks to fit more lines or a longer line, in px of the gap box', () => {
+    const size = (lines: string[]) => waterfallLoopGapTextFontSize(lines, 100, 1920, 300);
+    assert.ok(size(['Hello', 'World']) < size(['Hello']));
+    assert.ok(size(['x'.repeat(100)]) < size(['Hello']));
+    // One short line in a wide, 100px-tall gap: limited by the height, 70% of it at 1.2 line height.
+    assert.ok(Math.abs(waterfallLoopGapTextFontSize(['Hi'], 100, 1920, 100) - (0.7 * 100) / 1.2) < 1e-9);
+    assert.equal(waterfallLoopGapTextFontSize(['Hello'], 100, 0, 0), 0);
+  });
+
+  test('loop gap text size, colour and font fall back to fill-the-space, automatic colour and the default font', () => {
+    const saved = normalizeWaterfallConfig({ enabled: true, loopGap: 30, loopGapText: 'Hello' });
+    assert.equal(saved.loopGapTextSize, 100);
+    assert.equal(saved.loopGapTextColor, '');
+    assert.equal(saved.loopGapTextFont, 'default');
+
+    const bad = normalizeWaterfallConfig({ loopGapTextSize: 'big', loopGapTextColor: 'red', loopGapTextFont: 'toString' } as any);
+    assert.equal(bad.loopGapTextSize, 100);
+    assert.equal(bad.loopGapTextColor, '');
+    assert.equal(bad.loopGapTextFont, 'default');
+
+    assert.equal(normalizeWaterfallConfig({ loopGapTextSize: 1 }).loopGapTextSize, WATERFALL_LOOP_GAP_TEXT_SIZE_MIN);
+    assert.equal(normalizeWaterfallConfig({ loopGapTextSize: 500 }).loopGapTextSize, WATERFALL_LOOP_GAP_TEXT_SIZE_MAX);
+    assert.equal(normalizeWaterfallConfig({ loopGapTextColor: '#FFAA00' }).loopGapTextColor, '#ffaa00');
+  });
+
+  test('a smaller loop gap text size scales the fitted size down', () => {
+    const full = waterfallLoopGapTextFontSize(['Hello'], 100, 1920, 300);
+    assert.ok(Math.abs(waterfallLoopGapTextFontSize(['Hello'], 50, 1920, 300) - full / 2) < 1e-9);
+    assert.ok(Math.abs(waterfallLoopGapTextFontSize(['Hello'], 10, 1920, 300) - full / 10) < 1e-9);
+  });
+
+  test('loop gap text colour contrasts with the background', () => {
+    assert.equal(contrastingTextColor('#000000'), '#ffffff');
+    assert.equal(contrastingTextColor('#ffffff'), '#000000');
+    assert.equal(contrastingTextColor('#ffee88'), '#000000');
+    assert.equal(contrastingTextColor('#102040'), '#ffffff');
   });
 
   test('rejects malformed imported values', () => {
@@ -191,6 +258,33 @@ describe('texture change timing', () => {
     assert.equal(cyclingUsesInterval('cycle'), true);
     assert.equal(cyclingUsesInterval('random'), true);
     assert.equal(cyclingUsesInterval('newest-first'), false);
+    assert.equal(cyclingUsesInterval('newest-rotate'), true);
+  });
+
+  test('rotate newest takes turns between only the newest few uploads', () => {
+    const cycling = { strategy: 'newest-rotate' as const, intervalSec: 10, newestCount: 3 };
+    const seen = [0];
+    for (let i = 0; i < 7; i++) seen.push(nextCycleIndex(cycling, seen[seen.length - 1], 20));
+    assert.deepEqual(seen, [0, 1, 2, 0, 1, 2, 0, 1]);
+    // Fewer uploads than the count: rotates through all of them.
+    assert.equal(nextCycleIndex(cycling, 1, 2), 0);
+    // An index left over from a larger count wraps back into the window.
+    assert.equal(nextCycleIndex(cycling, 5, 20), 0);
+    assert.equal(nextCycleIndex(cycling, 0, 0), 0);
+  });
+
+  test('cycle steps through every upload; random never repeats the current one', () => {
+    assert.equal(nextCycleIndex({ strategy: 'cycle', intervalSec: 10 }, 4, 5), 0);
+    assert.equal(nextCycleIndex({ strategy: 'cycle', intervalSec: 10 }, 2, 5), 3);
+    assert.equal(nextCycleIndex({ strategy: 'random', intervalSec: 10 }, 2, 5, () => 0.5), 3);
+    assert.equal(nextCycleIndex({ strategy: 'random', intervalSec: 10 }, 2, 5, () => 0.1), 0);
+  });
+
+  test('rotate newest count defaults for cells saved before it existed and stays in range', () => {
+    assert.equal(newestRotateCount({ strategy: 'newest-rotate', intervalSec: 10 }), DEFAULT_NEWEST_ROTATE_COUNT);
+    assert.equal(newestRotateCount({ strategy: 'newest-rotate', intervalSec: 10, newestCount: 1 }), NEWEST_ROTATE_COUNT_MIN);
+    assert.equal(newestRotateCount({ strategy: 'newest-rotate', intervalSec: 10, newestCount: 999 }), NEWEST_ROTATE_COUNT_MAX);
+    assert.equal(newestRotateCount({ strategy: 'newest-rotate', intervalSec: 10, newestCount: 'x' as any }), DEFAULT_NEWEST_ROTATE_COUNT);
   });
 
   test('without random timing every wait is exactly the interval (never under 1s)', () => {

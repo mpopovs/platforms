@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { cyclingUsesInterval, nextTextureChangeDelayMs, type ExhibitionCellConfig } from '@/lib/types/exhibition';
+import { cyclingUsesInterval, nextCycleIndex, nextTextureChangeDelayMs, type ExhibitionCellConfig } from '@/lib/types/exhibition';
 import type { ViewerModelWithAllTextures, ModelTextureRow } from '@/lib/types/viewer';
 import { getStorageThumbnailUrl } from '@/lib/storage';
 
@@ -76,7 +76,7 @@ interface UseCellTextureOptions {
   randomTiming?: boolean;
 }
 
-/** Live version of resolveCellTexture(): drives cycle/random/newest-first swaps over time for 'user-uploads' cells. */
+/** Live version of resolveCellTexture(): drives cycle/random/newest-first/newest-rotate swaps over time for 'user-uploads' cells. */
 export function useCellTexture({
   cell,
   model,
@@ -99,29 +99,20 @@ export function useCellTexture({
       timer = setTimeout(advance, nextTextureChangeDelayMs(cell.cycling.intervalSec, randomTiming));
     };
     const advance = () => {
-      setCycleIndex((prev) => {
-        const pool = model ? sortNewestFirst(model.textures) : [];
-        if (pool.length === 0) return prev;
-        if (cell.cycling.strategy === 'random') {
-          if (pool.length === 1) return 0;
-          let next = Math.floor(Math.random() * pool.length);
-          if (next === prev) next = (next + 1) % pool.length;
-          return next;
-        }
-        // 'cycle': advance sequentially through the newest-first-sorted pool
-        return (prev + 1) % pool.length;
-      });
+      setCycleIndex((prev) => nextCycleIndex(cell.cycling, prev, model?.textures.length ?? 0));
       scheduleNext();
     };
 
     scheduleNext();
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cell.textureMode, cell.cycling.strategy, cell.cycling.intervalSec, randomTiming, model]);
+  }, [cell.textureMode, cell.cycling.strategy, cell.cycling.intervalSec, cell.cycling.newestCount, randomTiming, model]);
 
-  // 'newest-first': jump to index 0 the moment a new upload arrives for this model.
+  // 'newest-first' and 'newest-rotate': jump to index 0 the moment a new upload arrives for this model,
+  // so a fresh upload is shown straight away ('newest-rotate' then carries on taking turns from there).
   useEffect(() => {
-    if (cell.textureMode !== 'user-uploads' || cell.cycling.strategy !== 'newest-first') return;
+    if (cell.textureMode !== 'user-uploads') return;
+    if (cell.cycling.strategy !== 'newest-first' && cell.cycling.strategy !== 'newest-rotate') return;
     setCycleIndex(0);
   }, [cell.textureMode, cell.cycling.strategy, newestId]);
 
@@ -130,11 +121,14 @@ export function useCellTexture({
   useEffect(() => {
     if (isFirstForceSignal.current) { isFirstForceSignal.current = false; return; }
     if (cell.textureMode !== 'user-uploads') return;
-    setCycleIndex((prev) => {
-      const pool = model ? sortNewestFirst(model.textures) : [];
-      if (pool.length === 0) return prev;
-      return (prev + 1) % pool.length;
-    });
+    setCycleIndex((prev) =>
+      nextCycleIndex(
+        // The hotkey steps in order even for 'random' cells; 'newest-rotate' stays within its newest few.
+        cell.cycling.strategy === 'random' ? { ...cell.cycling, strategy: 'cycle' } : cell.cycling,
+        prev,
+        model?.textures.length ?? 0
+      )
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forceAdvanceSignal]);
 

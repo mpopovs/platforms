@@ -2,9 +2,13 @@
 //
 // Strategy summary (see README.md for the full explanation):
 //   - Supabase storage (textures/models): cache-first, stale-while-revalidate.
-//   - Same-origin navigation + static build assets (HTML/JS/CSS/fonts):
-//     cache-first, stale-while-revalidate. This is what lets the viewer boot
-//     with zero network connectivity.
+//   - Same-origin navigation (the HTML page): network-first, falling back to
+//     the saved copy when offline or the server is too slow. Serving the saved
+//     copy first meant a TV kept booting the page from an older deploy, whose
+//     scripts no longer exist on the server, so the show never started.
+//   - Static build assets (JS/CSS/fonts): cache-first, stale-while-revalidate.
+//     Their file names change with every build, so a cached copy is never stale.
+//     Together these let the viewer boot with zero network connectivity.
 //   - API routes (/api/*): never intercepted, always network — these carry
 //     live data and are polled/gated separately by the app (see
 //     lib/connectivity-monitor.ts and lib/viewer-runtime-config.ts).
@@ -20,7 +24,8 @@
 // unsupported or registration fails, the app keeps working using that
 // IndexedDB cache alone (see components/service-worker-registration.tsx and
 // components/model-3d.tsx).
-const CACHE_NAME = 'viewer-cache-v1';
+// v2: dropping v1 (on activate) clears saved pages that point at deleted build scripts.
+const CACHE_NAME = 'viewer-cache-v2';
 const TEXTURE_CACHE = 'texture-cache-v1';
 const MODEL_CACHE = 'model-cache-v1';
 
@@ -76,6 +81,56 @@ function isStaticBuildAsset(url) {
     url.pathname === '/manifest.json' ||
     /\.(js|css|woff2?|ttf|ico|png|jpg|jpeg|svg|webp)$/i.test(url.pathname)
   );
+}
+
+// How long to wait for the server before booting a page from its saved copy.
+const PAGE_NETWORK_TIMEOUT_MS = 8000;
+// Never reload a stale page more often than this, so a broken deploy can't cause a reload loop.
+const STALE_PAGE_RELOAD_MIN_INTERVAL_MS = 5 * 60 * 1000;
+let lastStalePageReloadAt = 0;
+
+// Next.js pages carry a long `Vary` header, so a plain put() can leave older
+// copies of the same page next to the new one (and match() may return the
+// old one). Pages are therefore always stored and looked up ignoring Vary.
+function savePage(cache, request, response) {
+  return cache
+    .delete(request, { ignoreVary: true })
+    .then(() => cache.put(request, response))
+    .catch(() => {});
+}
+
+function networkFirstPage(request) {
+  return caches.open(CACHE_NAME).then((cache) => {
+    const fromNetwork = fetch(request).then((response) => {
+      if (response && response.ok) savePage(cache, request, response.clone());
+      return response;
+    });
+    const fromCacheAfterTimeout = new Promise((resolve) => setTimeout(resolve, PAGE_NETWORK_TIMEOUT_MS)).then(() =>
+      cache.match(request, { ignoreVary: true })
+    );
+    // Whichever answers first with a page: the network, or (if the server is slow) the saved copy.
+    return Promise.race([fromNetwork.catch(() => cache.match(request, { ignoreVary: true })), fromCacheAfterTimeout])
+      .then((response) => response || fromNetwork)
+      .catch(() => Response.error());
+  });
+}
+
+/**
+ * A page asked for a build script the server no longer has, so it is a saved
+ * copy from an older deploy and can't start. Drop the saved copy and reload
+ * that page (it is broken anyway, so losing fullscreen costs nothing).
+ */
+function recoverStalePage(clientId) {
+  if (!clientId || Date.now() - lastStalePageReloadAt < STALE_PAGE_RELOAD_MIN_INTERVAL_MS) return;
+  lastStalePageReloadAt = Date.now();
+  self.clients.get(clientId).then((client) => {
+    if (!client || client.type !== 'window') return;
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.delete(client.url, { ignoreVary: true }))
+      .then(() => client.navigate(client.url))
+      .catch(() => {});
+  });
 }
 
 // Fetch event - cache-first strategy for textures, models, and the app shell
@@ -140,14 +195,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin navigation (the HTML page itself) and static build assets
-  // (JS/CSS/fonts/icons): cache-first with background revalidation. This is
-  // what allows the viewer to boot instantly with no network connection at
-  // all, showing the last successfully loaded page/shell.
-  if (
-    url.origin === self.location.origin &&
-    ((event.request.mode === 'navigate' && !isLiveDataPage(url)) || isStaticBuildAsset(url))
-  ) {
+  // Same-origin navigation (the HTML page itself): network-first, saved copy when offline.
+  if (url.origin === self.location.origin && event.request.mode === 'navigate' && !isLiveDataPage(url)) {
+    event.respondWith(networkFirstPage(event.request));
+    return;
+  }
+
+  // Static build assets (JS/CSS/fonts/icons): cache-first with background revalidation.
+  if (url.origin === self.location.origin && isStaticBuildAsset(url)) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(event.request).then((cachedResponse) => {
@@ -155,6 +210,9 @@ self.addEventListener('fetch', (event) => {
             .then((freshResponse) => {
               if (freshResponse && freshResponse.ok) {
                 cache.put(event.request, freshResponse.clone());
+              } else if (freshResponse && freshResponse.status === 404 && !cachedResponse && url.pathname.startsWith('/_next/static/')) {
+                // The page asking for this was built by an older deploy: reload it once from the network.
+                recoverStalePage(event.clientId);
               }
               return freshResponse;
             })
@@ -207,7 +265,7 @@ self.addEventListener('message', (event) => {
         Promise.all(
           event.data.urls.map((url) =>
             fetch(url)
-              .then((response) => (response.ok ? cache.put(url, response) : undefined))
+              .then((response) => (response.ok ? savePage(cache, url, response) : undefined))
               .catch(() => {})
           )
         )

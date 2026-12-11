@@ -20,6 +20,8 @@ import { Loader2, Maximize, Minimize } from 'lucide-react';
 
 const CURSOR_IDLE_HIDE_MS = 3000;
 const CONFIG_FETCH_TIMEOUT_MS = 15_000;
+/** How often a running show checks for saved changes to its settings, so edits reach the screen without a reload. */
+const CONFIG_REFRESH_INTERVAL_MS = 5 * 60_000;
 
 type FetchState =
   | { status: 'loading' }
@@ -98,6 +100,34 @@ export default function ExhibitionPage({
   }, [token]);
 
   const config = fetchState.status === 'ready' ? fetchState.config : null;
+  const showRunning = config !== null;
+  const configJsonRef = useRef('');
+  configJsonRef.current = config ? JSON.stringify(config) : '';
+
+  // ── Pick up settings saved in the curation page while the show runs ──
+  // Only a successful fetch with different settings replaces the config; a
+  // failed check (offline) or a 404 leaves the running show untouched.
+  useEffect(() => {
+    if (!token || !showRunning) return;
+    let cancelled = false;
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetchWithTimeout(`/api/exhibition/${token}`, CONFIG_FETCH_TIMEOUT_MS);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled || !data.config || JSON.stringify(data.config) === configJsonRef.current) return;
+        saveSnapshot(exhibitionConfigSnapshotKey(token), data.config).catch(() => {});
+        setFetchState({ status: 'ready', config: data.config });
+      } catch {
+        // Offline or timed out — keep showing the current settings and try again next time.
+      }
+    }, CONFIG_REFRESH_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [token, showRunning]);
+
   const snapshotKeysInUse = useMemo(
     () =>
       token && config

@@ -87,7 +87,7 @@ export const MAX_EXHIBITION_CELLS = 20;
 // ─── Per-cell config ─────────────────────────────────────────────────────────
 
 export type TextureMode = 'original-locked' | 'user-uploads';
-export type TextureCycleStrategy = 'cycle' | 'random' | 'newest-first';
+export type TextureCycleStrategy = 'cycle' | 'random' | 'newest-first' | 'newest-rotate';
 
 export interface ExhibitionCellConfig {
   /** Matches a GridCellRect.id in the parent ExhibitionConfig.layout */
@@ -106,6 +106,8 @@ export interface ExhibitionCellConfig {
   cycling: {
     strategy: TextureCycleStrategy;
     intervalSec: number;
+    /** 'newest-rotate' only: how many of the newest uploads take turns. Absent on cells saved before the option existed. */
+    newestCount?: number;
   };
   rotation: {
     enabled: boolean;
@@ -125,9 +127,42 @@ export function createDefaultCellConfig(cellId: string, viewerId: string, modelI
   };
 }
 
-/** 'cycle' and 'random' change texture on the cell's interval; 'newest-first' only changes when a new upload arrives. */
+/** 'cycle', 'random' and 'newest-rotate' change texture on the cell's interval; 'newest-first' only changes when a new upload arrives. */
 export function cyclingUsesInterval(strategy: TextureCycleStrategy): boolean {
   return strategy !== 'newest-first';
+}
+
+export const NEWEST_ROTATE_COUNT_MIN = 2;
+export const NEWEST_ROTATE_COUNT_MAX = 50;
+export const DEFAULT_NEWEST_ROTATE_COUNT = 5;
+
+/** How many of the newest uploads a 'newest-rotate' cell takes turns between (a whole number within the supported range). */
+export function newestRotateCount(cycling: ExhibitionCellConfig['cycling']): number {
+  const value = cycling.newestCount;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.round(Math.min(NEWEST_ROTATE_COUNT_MAX, Math.max(NEWEST_ROTATE_COUNT_MIN, value)))
+    : DEFAULT_NEWEST_ROTATE_COUNT;
+}
+
+/**
+ * The texture a cell moves to on its next change, as an index into its
+ * uploads sorted newest first. 'newest-rotate' only steps through the
+ * newest few; 'random' never picks the same texture twice in a row.
+ */
+export function nextCycleIndex(
+  cycling: ExhibitionCellConfig['cycling'],
+  current: number,
+  poolLength: number,
+  random: () => number = Math.random
+): number {
+  if (poolLength <= 0) return current;
+  if (cycling.strategy === 'random') {
+    if (poolLength === 1) return 0;
+    const next = Math.floor(random() * poolLength);
+    return next === current ? (next + 1) % poolLength : next;
+  }
+  const length = cycling.strategy === 'newest-rotate' ? Math.min(poolLength, newestRotateCount(cycling)) : poolLength;
+  return (current + 1) % length;
 }
 
 /** With random timing, each wait is between (1 - spread) and (1 + spread) times the cell's interval. */
@@ -237,21 +272,96 @@ export interface WaterfallConfig {
   speed: number;
   /** Empty space between the end of one pass and the start of the next, as a percent of the grid's height (0 = seamless). */
   loopGap: number;
+  /** Text shown centred in the loop gap, scrolling along with the grid. Line breaks are kept; empty = nothing shown. */
+  loopGapText: string;
+  /** Size of the loop gap text, as a percent of the largest size that still fits the gap (100 = fills it). */
+  loopGapTextSize: number;
+  /** Colour of the loop gap text, `#rrggbb`. Empty = black or white, whichever contrasts with the background. */
+  loopGapTextColor: string;
+  loopGapTextFont: WaterfallTextFont;
 }
+
+/**
+ * Fonts for the loop gap text. All are fonts already on the display device
+ * (nothing is downloaded), so the text looks the same with or without
+ * internet; the exact typeface can differ slightly between devices.
+ */
+export const WATERFALL_TEXT_FONTS = {
+  default: { label: 'Default', family: undefined },
+  serif: { label: 'Serif', family: 'Georgia, "Times New Roman", Times, serif' },
+  rounded: { label: 'Rounded', family: 'ui-rounded, "Arial Rounded MT Bold", "Varela Round", "Nunito", system-ui, sans-serif' },
+  condensed: { label: 'Condensed', family: 'Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Narrow", sans-serif' },
+  mono: { label: 'Monospace', family: 'ui-monospace, Menlo, Consolas, "Courier New", monospace' },
+  handwritten: { label: 'Handwritten', family: '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive' },
+} as const satisfies Record<string, { label: string; family: string | undefined }>;
+
+export type WaterfallTextFont = keyof typeof WATERFALL_TEXT_FONTS;
 
 export const WATERFALL_SPEED_MIN = 0.5;
 export const WATERFALL_SPEED_MAX = 40;
 export const WATERFALL_LOOP_GAP_MAX = 100;
+export const WATERFALL_LOOP_GAP_TEXT_MAX_LENGTH = 200;
+export const WATERFALL_LOOP_GAP_TEXT_SIZE_MIN = 10;
+export const WATERFALL_LOOP_GAP_TEXT_SIZE_MAX = 100;
 
-export const DEFAULT_WATERFALL_CONFIG: WaterfallConfig = { enabled: false, speed: 5, loopGap: 0 };
+export const DEFAULT_WATERFALL_CONFIG: WaterfallConfig = {
+  enabled: false,
+  speed: 5,
+  loopGap: 0,
+  loopGapText: '',
+  loopGapTextSize: 100,
+  loopGapTextColor: '',
+  loopGapTextFont: 'default',
+};
 
-/** Coerces stored/imported/client-supplied waterfall settings into a valid config (older rows have none, or no loopGap). */
+/** Coerces stored/imported/client-supplied waterfall settings into a valid config (older rows have none, or lack the newer settings). */
 export function normalizeWaterfallConfig(input?: Partial<WaterfallConfig> | null): WaterfallConfig {
   return {
     enabled: input?.enabled === true,
     speed: clampFinite(input?.speed, WATERFALL_SPEED_MIN, WATERFALL_SPEED_MAX, DEFAULT_WATERFALL_CONFIG.speed),
     loopGap: clampFinite(input?.loopGap, 0, WATERFALL_LOOP_GAP_MAX, DEFAULT_WATERFALL_CONFIG.loopGap),
+    loopGapText:
+      typeof input?.loopGapText === 'string'
+        ? input.loopGapText.slice(0, WATERFALL_LOOP_GAP_TEXT_MAX_LENGTH)
+        : DEFAULT_WATERFALL_CONFIG.loopGapText,
+    loopGapTextSize: clampFinite(
+      input?.loopGapTextSize,
+      WATERFALL_LOOP_GAP_TEXT_SIZE_MIN,
+      WATERFALL_LOOP_GAP_TEXT_SIZE_MAX,
+      DEFAULT_WATERFALL_CONFIG.loopGapTextSize
+    ),
+    loopGapTextColor:
+      typeof input?.loopGapTextColor === 'string' && /^#[0-9a-f]{6}$/i.test(input.loopGapTextColor)
+        ? input.loopGapTextColor.toLowerCase()
+        : DEFAULT_WATERFALL_CONFIG.loopGapTextColor,
+    loopGapTextFont:
+      typeof input?.loopGapTextFont === 'string' && Object.prototype.hasOwnProperty.call(WATERFALL_TEXT_FONTS, input.loopGapTextFont)
+        ? input.loopGapTextFont
+        : DEFAULT_WATERFALL_CONFIG.loopGapTextFont,
   };
+}
+
+/**
+ * Font size in px for the loop gap text in a gap box of the given size. At
+ * `sizePercent` 100 it is as large as fits both the gap's height and its
+ * width, so the text is never cut off however small the gap or long the
+ * line; lower values shrink it from there. Computed in px rather than with
+ * CSS container query units because TV browsers (Samsung Tizen's older
+ * Chromium) don't support those and would ignore the size entirely.
+ */
+export function waterfallLoopGapTextFontSize(lines: string[], sizePercent: number, gapWidth: number, gapHeight: number): number {
+  const longestLine = Math.max(1, ...lines.map((line) => line.length));
+  const scale = sizePercent / 100;
+  // 1.2 line height filling at most 70% of the gap's height; ~0.6em per character filling at most 90% of its width.
+  const heightCap = (0.7 * gapHeight) / (Math.max(1, lines.length) * 1.2);
+  const widthCap = Math.min(0.08 * gapWidth, (0.9 * gapWidth) / (longestLine * 0.6));
+  return Math.max(0, Math.min(heightCap, widthCap) * scale);
+}
+
+/** Black or white, whichever reads better on the given `#rrggbb` background. */
+export function contrastingTextColor(backgroundColor: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(backgroundColor.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#000000' : '#ffffff';
 }
 
 /** Distance one loop covers, in grid heights: the grid itself plus the gap before it repeats. */

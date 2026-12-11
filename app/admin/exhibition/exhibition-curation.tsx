@@ -27,6 +27,12 @@ import {
   MODEL_SCALE_MAX,
   MODEL_SCALE_MIN,
   WATERFALL_LOOP_GAP_MAX,
+  WATERFALL_LOOP_GAP_TEXT_MAX_LENGTH,
+  WATERFALL_LOOP_GAP_TEXT_SIZE_MAX,
+  WATERFALL_LOOP_GAP_TEXT_SIZE_MIN,
+  WATERFALL_TEXT_FONTS,
+  type WaterfallTextFont,
+  contrastingTextColor,
   WATERFALL_SPEED_MAX,
   WATERFALL_SPEED_MIN,
   normalizeBackgroundColor,
@@ -36,6 +42,9 @@ import {
   normalizeTextureChangeBlink,
   normalizeWaterfallConfig,
   cyclingUsesInterval,
+  newestRotateCount,
+  NEWEST_ROTATE_COUNT_MAX,
+  NEWEST_ROTATE_COUNT_MIN,
   waterfallLoopPeriod,
   RANDOM_TEXTURE_TIMING_SPREAD,
 } from '@/lib/types/exhibition';
@@ -540,6 +549,80 @@ export function ExhibitionCuration({
                   onChange={(loopGap) => setWaterfall((w) => ({ ...w, loopGap }))}
                   readout={waterfall.loopGap === 0 ? 'none' : `${waterfall.loopGap}% of screen`}
                 />
+                {waterfall.loopGap > 0 && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="waterfall-loop-gap-text">Text in the space</Label>
+                    <textarea
+                      id="waterfall-loop-gap-text"
+                      rows={2}
+                      maxLength={WATERFALL_LOOP_GAP_TEXT_MAX_LENGTH}
+                      value={waterfall.loopGapText}
+                      onChange={(e) => setWaterfall((w) => ({ ...w, loopGapText: e.target.value }))}
+                      placeholder="Optional — shown between loops"
+                      className="block w-64 text-sm border border-gray-300 rounded-md px-2 py-1.5 bg-white resize-none"
+                    />
+                  </div>
+                )}
+                {waterfall.loopGap > 0 && waterfall.loopGapText.trim() !== '' && (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="waterfall-loop-gap-text-font">Text font</Label>
+                      <select
+                        id="waterfall-loop-gap-text-font"
+                        className="block text-sm border border-gray-300 rounded-md px-2 py-2 bg-white h-9"
+                        value={waterfall.loopGapTextFont}
+                        onChange={(e) => setWaterfall((w) => ({ ...w, loopGapTextFont: e.target.value as WaterfallTextFont }))}
+                      >
+                        {(Object.keys(WATERFALL_TEXT_FONTS) as WaterfallTextFont[]).map((key) => (
+                          <option key={key} value={key} style={{ fontFamily: WATERFALL_TEXT_FONTS[key].family }}>
+                            {WATERFALL_TEXT_FONTS[key].label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <SliderField
+                      id="waterfall-loop-gap-text-size"
+                      label="Text size"
+                      min={WATERFALL_LOOP_GAP_TEXT_SIZE_MIN}
+                      max={WATERFALL_LOOP_GAP_TEXT_SIZE_MAX}
+                      step={5}
+                      value={waterfall.loopGapTextSize}
+                      onChange={(loopGapTextSize) => setWaterfall((w) => ({ ...w, loopGapTextSize }))}
+                      readout={
+                        waterfall.loopGapTextSize >= WATERFALL_LOOP_GAP_TEXT_SIZE_MAX
+                          ? 'fills the space'
+                          : `${waterfall.loopGapTextSize}% of the space`
+                      }
+                    />
+                    <div className="space-y-1.5">
+                      <Label htmlFor="waterfall-loop-gap-text-color">Text colour</Label>
+                      <div className="flex items-center gap-2 h-9">
+                        <input
+                          id="waterfall-loop-gap-text-color"
+                          type="color"
+                          value={waterfall.loopGapTextColor || contrastingTextColor(backgroundColor)}
+                          onChange={(e) => setWaterfall((w) => ({ ...w, loopGapTextColor: e.target.value }))}
+                          className="h-8 w-10 cursor-pointer rounded border border-gray-300 bg-white p-0.5"
+                        />
+                        {waterfall.loopGapTextColor ? (
+                          <>
+                            <span className="text-xs text-gray-500 tabular-nums">{waterfall.loopGapTextColor}</span>
+                            <button
+                              type="button"
+                              onClick={() => setWaterfall((w) => ({ ...w, loopGapTextColor: '' }))}
+                              className="text-xs text-blue-600 hover:underline"
+                              title="Black or white, whichever stands out from the background"
+                            >
+                              Auto
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-xs text-gray-500">auto</span>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
               </>
             )}
             <div className="space-y-1.5">
@@ -646,7 +729,9 @@ export function ExhibitionCuration({
                         <span className={`mt-1 text-[10px] px-1.5 py-0.5 rounded-full ${cell!.textureMode === 'original-locked' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>
                           {cell!.textureMode === 'original-locked'
                             ? 'locked'
-                            : cyclingUsesInterval(cell!.cycling.strategy)
+                            : cell!.cycling.strategy === 'newest-rotate'
+                              ? `newest ${newestRotateCount(cell!.cycling)} · ${cell!.cycling.intervalSec}s`
+                              : cyclingUsesInterval(cell!.cycling.strategy)
                               ? `uploads · ${cell!.cycling.intervalSec}s`
                               : 'uploads · newest'}
                         </span>
@@ -773,6 +858,51 @@ function SecondsInput({ id, value, onChange }: { id: string; value: number; onCh
   );
 }
 
+/**
+ * Whole-number field that can be cleared and retyped: the value is only
+ * committed once it's a whole number within [min, max], and snaps back to
+ * the last valid value on blur.
+ */
+function WholeNumberInput({
+  id,
+  min,
+  max,
+  value,
+  onChange,
+}: {
+  id: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Pick up changes made elsewhere (another cell selected, a config loaded), but not while typing.
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) setDraft(String(value));
+  }, [value]);
+
+  return (
+    <Input
+      ref={inputRef}
+      id={id}
+      type="number"
+      min={min}
+      max={max}
+      step={1}
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value.trim() !== '' && Number.isInteger(n) && n >= min && n <= max) onChange(n);
+      }}
+      onBlur={() => setDraft(String(value))}
+    />
+  );
+}
+
 function CellSettingsPanel({
   cellId,
   cell,
@@ -873,10 +1003,27 @@ function CellSettingsPanel({
                   onChange={(e) => onUpdate({ cycling: { ...cell.cycling, strategy: e.target.value as TextureCycleStrategy } })}
                 >
                   <option value="newest-first">Newest first</option>
+                  <option value="newest-rotate">Rotate newest uploads</option>
                   <option value="cycle">Cycle in order</option>
                   <option value="random">Random</option>
                 </select>
               </div>
+              {cell.cycling.strategy === 'newest-rotate' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cell-newest-count">Number of newest uploads to rotate</Label>
+                  <WholeNumberInput
+                    id="cell-newest-count"
+                    min={NEWEST_ROTATE_COUNT_MIN}
+                    max={NEWEST_ROTATE_COUNT_MAX}
+                    value={newestRotateCount(cell.cycling)}
+                    onChange={(newestCount) => onUpdate({ cycling: { ...cell.cycling, newestCount } })}
+                  />
+                  <p className="text-xs text-gray-500">
+                    Takes turns showing the {newestRotateCount(cell.cycling)} most recent uploads. A new upload is shown
+                    straight away and joins the rotation; the oldest one drops out.
+                  </p>
+                </div>
+              )}
               {cyclingUsesInterval(cell.cycling.strategy) ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="cell-interval">Change texture every (seconds)</Label>

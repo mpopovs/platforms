@@ -1,10 +1,18 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Group } from 'three';
 import { Canvas } from '@react-three/fiber';
 import { View } from '@react-three/drei';
-import type { ExhibitionCellConfig, ExhibitionConfig, GridCellRect, TextureChangeBlinkConfig } from '@/lib/types/exhibition';
+import {
+  contrastingTextColor,
+  waterfallLoopGapTextFontSize,
+  WATERFALL_TEXT_FONTS,
+  type ExhibitionCellConfig,
+  type ExhibitionConfig,
+  type GridCellRect,
+  type TextureChangeBlinkConfig,
+} from '@/lib/types/exhibition';
 import type { ViewerModelWithAllTextures } from '@/lib/types/viewer';
 import { ExhibitionCellScene } from './exhibition-cell';
 import { FpsMonitor } from './fps-monitor';
@@ -55,8 +63,16 @@ export function ExhibitionGrid({
   const { layout, cells, tunables, modelScale, waterfall, backgroundColor, textureChangeBlink, randomTextureTiming } = config;
   const containerRef = useRef<HTMLDivElement>(null);
   const waterfallFrameRef = useRef<WaterfallFrame>({ offset: 0, period: 1 });
+  const gapTextRef = useRef<HTMLDivElement>(null);
   const [qualityByCell, setQualityByCell] = useState<Record<string, number>>({});
   const online = useIsOnline();
+
+  // Shown only when there is a gap to show it in. `?? ''`: offline copies saved before the text existed have none.
+  const gapTextLines = useMemo(() => {
+    const text = waterfall.enabled && waterfall.loopGap > 0 ? (waterfall.loopGapText ?? '').trim() : '';
+    return text ? text.split('\n').map((line) => line.trim()) : [];
+  }, [waterfall.enabled, waterfall.loopGap, waterfall.loopGapText]);
+  const gridSize = useElementSize(containerRef, gapTextLines.length > 0);
 
   const cellConfigById = useMemo(() => {
     const map = new Map(cells.map((c) => [c.cellId, c]));
@@ -149,11 +165,80 @@ export function ExhibitionGrid({
             speed={waterfall.speed}
             loopGap={waterfall.loopGap}
             paused={paused}
+            gapTextRef={gapTextRef}
           />
         )}
       </Canvas>
+
+      {gapTextLines.length > 0 && (
+        <div
+          ref={gapTextRef}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: `${waterfall.loopGap}%`,
+            // Out of view above the grid until WaterfallDriver positions it on the first frame.
+            transform: 'translateY(-100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            pointerEvents: 'none',
+          }}
+        >
+          <p
+            style={{
+              margin: 0,
+              // `||` / `??`: offline copies saved before these settings existed have none.
+              color: waterfall.loopGapTextColor || contrastingTextColor(backgroundColor),
+              fontSize: waterfallLoopGapTextFontSize(
+                gapTextLines,
+                waterfall.loopGapTextSize ?? 100,
+                gridSize.width,
+                (gridSize.height * waterfall.loopGap) / 100
+              ),
+              fontFamily: WATERFALL_TEXT_FONTS[waterfall.loopGapTextFont]?.family,
+              fontWeight: 600,
+              lineHeight: 1.2,
+              textAlign: 'center',
+              whiteSpace: 'pre',
+            }}
+          >
+            {gapTextLines.join('\n')}
+          </p>
+        </div>
+      )}
     </div>
   );
+}
+
+/**
+ * The element's size in CSS px, kept current while `enabled`. Falls back to
+ * window resizes on browsers without ResizeObserver (older TV browsers).
+ */
+function useElementSize(ref: RefObject<HTMLElement | null>, enabled: boolean): { width: number; height: number } {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) return;
+    function measure() {
+      const { width, height } = el!.getBoundingClientRect();
+      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+    }
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [ref, enabled]);
+
+  return size;
 }
 
 function ExhibitionGridCell({
