@@ -31,6 +31,9 @@ import type {
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 const MIN_PCT = 3;
+const WORKSHEET_WIDTH_MM = 210;
+const WORKSHEET_HEIGHT_MM = 148.5;
+const WORKSHEET_WIDTH_PX = 794;
 function clamp(v: number, lo: number, hi: number) { return Math.max(lo, Math.min(hi, v)); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -73,25 +76,25 @@ function createDefaultLayout(): WorksheetLayout {
     languages: ['en'],
     elements: [
       // safeX≈2.7%, safeY≈3.8% with default 8mm margin — all elements kept inside
-      { id: 'texture-zone-1', type: 'texture-zone', scope: 'per-model', x: 37, y: 7, w: 60, h: 85 },
+      { id: 'texture-zone-1', type: 'texture-zone', scope: 'per-model', x: 36, y: 7, w: 60, h: 85 },
       {
-        id: 'title-1', type: 'text', scope: 'per-model', x: 3, y: 4, w: 33, h: 12,
+        id: 'title-1', type: 'text', scope: 'per-model', x: 4, y: 6, w: 32, h: 12,
         content: { en: '{modelName}' },
         textStyle: { fontSize: 14, fontWeight: 'bold', fontStyle: 'normal', color: '#ffffff', textAlign: 'center', backgroundColor: '#333333', padding: 8 },
       },
       {
-        id: 'subtitle-1', type: 'text', scope: 'shared', x: 3, y: 17, w: 33, h: 7,
+        id: 'subtitle-1', type: 'text', scope: 'shared', x: 4, y: 19, w: 32, h: 7,
         content: { en: '{viewerName}' },
         textStyle: { fontSize: 10, fontWeight: 'normal', fontStyle: 'normal', color: '#666666', textAlign: 'center', padding: 4 },
       },
       {
-        id: 'instructions-1', type: 'text', scope: 'shared', x: 3, y: 25, w: 33, h: 40,
-        content: { en: 'How to use:\n1. Print in landscape\n2. Color or paint the texture area\n3. Keep all corner markers visible\n4. Take a photo showing all 4 markers\n5. Scan QR code or go to the link below\n6. Your texture applies to the 3D model!' },
+        id: 'instructions-1', type: 'text', scope: 'shared', x: 4, y: 27, w: 32, h: 40,
+        content: { en: 'How to use:\n1. Print the A4 sheet in portrait\n2. Color or paint the texture area\n3. Keep all corner markers visible\n4. Take a photo showing all 4 markers\n5. Scan QR code or go to the link below\n6. Your texture applies to the 3D model!' },
         textStyle: { fontSize: 9, fontWeight: 'normal', fontStyle: 'normal', color: '#333333', textAlign: 'left', backgroundColor: '#f5f5f5', padding: 8 },
       },
-      { id: 'qr-zone-1', type: 'qr-zone', scope: 'per-model', x: 3, y: 67, w: 20, h: 25 },
+      { id: 'qr-zone-1', type: 'qr-zone', scope: 'per-model', x: 4, y: 69, w: 20, h: 25 },
       {
-        id: 'footer-1', type: 'text', scope: 'shared', x: 3, y: 92, w: 33, h: 4,
+        id: 'footer-1', type: 'text', scope: 'shared', x: 4, y: 90, w: 32, h: 4,
         content: { en: 'Keep all 4 corner markers visible when photographing.' },
         textStyle: { fontSize: 7, fontWeight: 'normal', fontStyle: 'normal', color: '#666666', textAlign: 'center', backgroundColor: '#f5f5f5', padding: 6 },
       },
@@ -189,6 +192,7 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
   const [canvasScale, setCanvasScale] = useState(0.8);
   const [showNewLang, setShowNewLang] = useState(false);
   const [showSafeZone, setShowSafeZone] = useState(true);
+  const [worksheetView, setWorksheetView] = useState<'edit' | 'a4-preview'>('edit');
   const [activeTab, setActiveTab] = useState<'canvas' | 'instruction'>('canvas');
   const [instrLang, setInstrLang] = useState(layout.defaultLang);
   const [showTranslations, setShowTranslations] = useState(false);
@@ -205,13 +209,13 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
   // track canvas width for font scaling
   useEffect(() => {
     function update() {
-      if (canvasRef.current) setCanvasScale(canvasRef.current.offsetWidth / 1122);
+      if (canvasRef.current) setCanvasScale(canvasRef.current.offsetWidth / WORKSHEET_WIDTH_PX);
     }
     update();
     const obs = new ResizeObserver(update);
     if (canvasRef.current) obs.observe(canvasRef.current);
     return () => obs.disconnect();
-  }, []);
+  }, [worksheetView]);
 
   // ─── Drag helpers ─────────────────────────────────────────────────────────
   function getPct(e: React.PointerEvent) {
@@ -255,9 +259,9 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
         let { x, y, w, h } = o;
         const hd = ds.handle;
         const isCorner = hd.length === 2; // nw ne sw se
-        // aspect ratio: texture-zone is always 1:1 in mm (h% = w% * 297/210)
+        // aspect ratio: texture-zone is always 1:1 in mm (h% = w% * A5 width/height)
         // other elements: maintain their current visual ratio on screen (h/w)
-        const RATIO = el.type === 'texture-zone' ? 297 / 210 : o.h / o.w;
+        const RATIO = el.type === 'texture-zone' ? WORKSHEET_WIDTH_MM / WORKSHEET_HEIGHT_MM : o.h / o.w;
 
         if (isCorner) {
           // ── Proportional corner resize ────────────────────────────────────
@@ -359,9 +363,9 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
     const id = uid();
     const defaultScope: WorksheetElement['scope'] =
       (type === 'texture-zone' || type === 'qr-zone' || type === 'image') ? 'per-model' : 'shared';
-    // texture-zone must be 1:1 (square in mm on A4 landscape): h = w * 297/210
+    // texture-zone must be 1:1 (square in mm on A5 landscape): h = w * width/height
     const base: WorksheetElement = type === 'texture-zone'
-      ? { id, type, scope: defaultScope, x: 10, y: 10, w: 30, h: Math.round(30 * 297 / 210 * 10) / 10 }
+      ? { id, type, scope: defaultScope, x: 10, y: 10, w: 30, h: Math.round(30 * WORKSHEET_WIDTH_MM / WORKSHEET_HEIGHT_MM * 10) / 10 }
       : type === 'arrow'
       ? { id, type, scope: defaultScope, x: 10, y: 10, w: 15, h: 10 }
       : { id, type, scope: defaultScope, x: 10, y: 10, w: 30, h: 20 };
@@ -671,15 +675,15 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
     setSelectedId(null);
   }
 
-  // Safe zone: A4 landscape = 297 x 210 mm. Margin applies to all 4 sides.
+  // Safe zone: A5 landscape = 210 x 148.5 mm. Margin applies to all 4 sides.
   const safeMarginMm = layout.safeMarginMm ?? 8;
-  const safeX = (safeMarginMm / 297) * 100;   // % from left/right
-  const safeY = (safeMarginMm / 210) * 100;   // % from top/bottom
+  const safeX = (safeMarginMm / WORKSHEET_WIDTH_MM) * 100;   // % from left/right
+  const safeY = (safeMarginMm / WORKSHEET_HEIGHT_MM) * 100;  // % from top/bottom
 
   // ─── Canvas rendering ──────────────────────────────────────────────────────
   function ptToPx(pt: number) { return pt * 1.333 * canvasScale; }
-  // 1mm on A4 landscape (297mm wide) at current canvas scale
-  function mmToPx(mm: number) { return mm * (1122 / 297) * canvasScale; }
+  // 1mm on the printed A5 landscape worksheet at the current canvas scale
+  function mmToPx(mm: number) { return mm * (WORKSHEET_WIDTH_PX / WORKSHEET_WIDTH_MM) * canvasScale; }
 
   function getPreviewText(el: WorksheetElement): string {
     if (el.scope === 'per-model' && currentModelId && el.modelContent?.[currentModelId]) {
@@ -705,6 +709,7 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
             <img src={uvUrl} alt="UV" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
           ) : (
             <div style={{ position: 'absolute', inset: 0, background: '#dbeafe', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 4, color: '#3b82f6', fontSize: ptToPx(8) }}>
+
               <Palette style={{ width: ptToPx(16), height: ptToPx(16) }} />
               <div>UV Map (per model)</div>
             </div>
@@ -739,6 +744,7 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
       );
     }
     if (el.type === 'qr-zone') {
+      const qrTextSizePt = el.qrTextSizePt ?? 5.5;
       return (
         <div style={{
           position: 'absolute', inset: 0, border: '2px dashed #888', borderRadius: 4,
@@ -758,8 +764,8 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
             <QrCode style={{ width: '70%', height: '70%', color: '#6b7280' }} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', minWidth: 0, gap: ptToPx(1.5) }}>
-            <div style={{ fontSize: ptToPx(7), color: '#555', fontWeight: 600, whiteSpace: 'nowrap' }}>URL</div>
-            <div style={{ fontSize: ptToPx(5.5), color: '#aaa', wordBreak: 'break-all', lineHeight: 1.3 }}>https://…/upload</div>
+            <div style={{ fontSize: ptToPx(qrTextSizePt + 1.5), color: '#555', fontWeight: 600, whiteSpace: 'nowrap' }}>URL</div>
+            <div style={{ fontSize: ptToPx(qrTextSizePt), color: '#aaa', wordBreak: 'break-all', lineHeight: 1.3 }}>https://…/upload</div>
           </div>
         </div>
       );
@@ -805,6 +811,83 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
     );
   }
 
+  function renderWorksheetCopy(editable: boolean) {
+    return (
+      <div
+        ref={editable ? canvasRef : undefined}
+        style={{
+          position: 'relative',
+          width: '100%',
+          aspectRatio: `${WORKSHEET_WIDTH_MM} / ${WORKSHEET_HEIGHT_MM}`,
+          background: 'white',
+          overflow: 'hidden',
+          cursor: editable ? 'default' : 'not-allowed',
+        }}
+        onPointerMove={editable ? handlePointerMove : undefined}
+        onPointerUp={editable ? handlePointerUp : undefined}
+        onPointerDown={editable ? (e => { if (e.target === canvasRef.current) setSelectedId(null); }) : undefined}
+      >
+        {showSafeZone && (
+          <>
+            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: `${safeY}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
+            <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: `${safeY}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
+            <div style={{ position: 'absolute', top: 0, left: 0, bottom: 0, width: `${safeX}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
+            <div style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: `${safeX}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
+            <div style={{
+              position: 'absolute',
+              top: `${safeY}%`, left: `${safeX}%`,
+              right: `${safeX}%`, bottom: `${safeY}%`,
+              border: '1.5px dashed rgba(251,146,60,0.7)',
+              pointerEvents: 'none', zIndex: 201,
+              borderRadius: 1,
+            }} />
+            {editable && (
+              <div style={{
+                position: 'absolute', top: `${safeY}%`, left: `${safeX}%`,
+                transform: 'translateY(-100%)', fontSize: ptToPx(6),
+                color: 'rgba(234,88,12,0.8)', pointerEvents: 'none', zIndex: 202,
+                whiteSpace: 'nowrap', padding: '0 2px',
+              }}>
+                {safeMarginMm}mm safe margin
+              </div>
+            )}
+          </>
+        )}
+
+        {layout.elements.map(el => {
+          const isSelected = editable && el.id === selectedId;
+          return (
+            <div
+              key={el.id}
+              style={{
+                position: 'absolute', left: `${el.x}%`, top: `${el.y}%`,
+                width: `${el.w}%`, height: `${el.h}%`, boxSizing: 'border-box',
+                cursor: editable ? 'grab' : 'default',
+                outline: isSelected ? '2px solid #3b82f6' : '1px solid transparent',
+                outlineOffset: '1px', zIndex: isSelected ? 50 : 'auto',
+              }}
+              onPointerDown={editable ? (e => startMoveDrag(e, el.id)) : undefined}
+            >
+              {renderElementContent(el)}
+              {isSelected && Object.entries(HANDLE_POS).map(([handle, pos]) => (
+                <div
+                  key={handle}
+                  style={{
+                    position: 'absolute', top: pos.top, left: pos.left,
+                    width: 10, height: 10, background: 'white',
+                    border: '2px solid #3b82f6', borderRadius: 2,
+                    cursor: pos.cursor, zIndex: 100,
+                  }}
+                  onPointerDown={e => startResizeDrag(e, el.id, handle)}
+                />
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   // ─── Properties Panel ──────────────────────────────────────────────────────
   // NOTE: defined as a plain render function (not a React component) to prevent
   // React from remounting it on every render — which would steal textarea focus.
@@ -845,14 +928,14 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
           <p className="font-medium text-xs text-gray-500 uppercase tracking-wide mb-2">Position & Size (mm)</p>
           <div className="grid grid-cols-2 gap-1.5">
             {(['x', 'y', 'w', 'h'] as const).map(field => {
-              // Convert % → mm for display; X/W use 297mm width, Y/H use 210mm height
+              // Convert % → mm for the printed A5 landscape worksheet.
               const isHoriz = field === 'x' || field === 'w';
-              const toMm = (pct: number) => Math.round(pct * (isHoriz ? 297 : 210) / 100 * 10) / 10;
-              const toPct = (mm: number) => mm * 100 / (isHoriz ? 297 : 210);
+              const toMm = (pct: number) => Math.round(pct * (isHoriz ? WORKSHEET_WIDTH_MM : WORKSHEET_HEIGHT_MM) / 100 * 10) / 10;
+              const toPct = (mm: number) => mm * 100 / (isHoriz ? WORKSHEET_WIDTH_MM : WORKSHEET_HEIGHT_MM);
               return (
                 <div key={field}>
                   <Label className="text-xs">{field.toUpperCase()}</Label>
-                  <Input type="number" min={0} max={isHoriz ? 297 : 210} step={0.5} className="h-7 text-xs"
+                  <Input type="number" min={0} max={isHoriz ? WORKSHEET_WIDTH_MM : WORKSHEET_HEIGHT_MM} step={0.5} className="h-7 text-xs"
                     value={toMm(el[field])}
                     onChange={e => updateEl(el.id, { [field]: toPct(parseFloat(e.target.value) || 0) })}
                   />
@@ -1067,9 +1150,23 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
         )}
 
         {el.type === 'qr-zone' && (
-          <div className="rounded bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800 space-y-1">
+          <div className="rounded bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800 space-y-2">
             <p className="font-medium flex items-center gap-1"><Camera className="h-3 w-3" />QR Zone — always per model</p>
             <p>Each model's unique QR code is rendered here when printing.</p>
+            <div className="flex items-center gap-2 pt-1">
+              <Label className="text-xs text-blue-800 flex-1">URL text size</Label>
+              <Input
+                type="number"
+                min={3}
+                max={18}
+                step={0.5}
+                className="h-7 w-16 bg-white text-xs"
+                value={el.qrTextSizePt ?? 5.5}
+                onChange={e => updateEl(el.id, { qrTextSizePt: Math.min(18, Math.max(3, parseFloat(e.target.value) || 5.5)) })}
+              />
+              <span className="text-xs text-blue-700">pt</span>
+            </div>
+            <p className="text-[11px] text-blue-700">The QR label stays 1.5 pt larger.</p>
           </div>
         )}
 
@@ -1178,6 +1275,25 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
                 <Eye className="h-3.5 w-3.5" />Preview
               </Button>
             </a>
+          )}
+
+          {activeTab === 'canvas' && (
+            <div className="flex items-center border rounded overflow-hidden h-8" aria-label="Worksheet preview mode">
+              <button
+                onClick={() => setWorksheetView('edit')}
+                className={`px-2.5 py-1 text-xs font-medium transition-colors ${worksheetView === 'edit' ? 'bg-gray-800 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+                title="Edit one A5 landscape worksheet"
+              >
+                A5 edit
+              </button>
+              <button
+                onClick={() => { setSelectedId(null); setWorksheetView('a4-preview'); }}
+                className={`px-2.5 py-1 text-xs font-medium transition-colors ${worksheetView === 'a4-preview' ? 'bg-gray-800 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+                title="See both A5 copies on the printed A4 portrait sheet"
+              >
+                A4 print
+              </button>
+            </div>
           )}
 
           {/* Safe zone toggle */}
@@ -2272,101 +2388,27 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
         </div>
 
         {/* ── Canvas area ── */}
-        <div className="flex-1 overflow-auto flex items-start justify-center p-6 bg-gray-100">
+        <div className="flex-1 overflow-auto flex flex-col items-center p-6 bg-gray-100">
+          <div className="mb-3 text-xs font-medium text-gray-500">
+            {worksheetView === 'a4-preview' ? 'A4 portrait print preview · two identical A5 copies' : 'A5 landscape worksheet editor'}
+          </div>
           <div
-            ref={canvasRef}
             style={{
               position: 'relative',
               width: '100%',
-              maxWidth: '1122px',
-              aspectRatio: '297 / 210',
+              maxWidth: `${WORKSHEET_WIDTH_PX}px`,
+              aspectRatio: worksheetView === 'a4-preview' ? '210 / 297' : `${WORKSHEET_WIDTH_MM} / ${WORKSHEET_HEIGHT_MM}`,
               background: 'white',
               boxShadow: '0 4px 24px rgba(0,0,0,0.18)',
               overflow: 'hidden',
-              cursor: 'default',
             }}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerDown={e => { if (e.target === canvasRef.current) setSelectedId(null); }}
           >
-            {/* ── Safe zone overlay ── */}
-            {showSafeZone && (
+            {worksheetView === 'a4-preview' ? (
               <>
-                {/* Shaded outer strips (danger zone) */}
-                {/* top */}
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: `${safeY}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
-                {/* bottom */}
-                <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: `${safeY}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
-                {/* left */}
-                <div style={{ position: 'absolute', top: 0, left: 0, bottom: 0, width: `${safeX}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
-                {/* right */}
-                <div style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: `${safeX}%`, background: 'rgba(251,146,60,0.10)', pointerEvents: 'none', zIndex: 200 }} />
-                {/* Dashed inner border = safe area */}
-                <div style={{
-                  position: 'absolute',
-                  top: `${safeY}%`, left: `${safeX}%`,
-                  right: `${safeX}%`, bottom: `${safeY}%`,
-                  border: '1.5px dashed rgba(251,146,60,0.7)',
-                  pointerEvents: 'none', zIndex: 201,
-                  borderRadius: 1,
-                }} />
-                {/* Label */}
-                <div style={{
-                  position: 'absolute',
-                  top: `${safeY}%`,
-                  left: `${safeX}%`,
-                  transform: 'translateY(-100%)',
-                  fontSize: ptToPx(6),
-                  color: 'rgba(234,88,12,0.8)',
-                  pointerEvents: 'none',
-                  zIndex: 202,
-                  whiteSpace: 'nowrap',
-                  padding: '0 2px',
-                }}>
-                  {safeMarginMm}mm safe margin
-                </div>
+                {renderWorksheetCopy(false)}
+                {renderWorksheetCopy(false)}
               </>
-            )}
-
-            {layout.elements.map(el => {
-              const isSelected = el.id === selectedId;
-              return (
-                <div
-                  key={el.id}
-                  style={{
-                    position: 'absolute',
-                    left: `${el.x}%`, top: `${el.y}%`,
-                    width: `${el.w}%`, height: `${el.h}%`,
-                    boxSizing: 'border-box',
-                    cursor: 'grab',
-                    outline: isSelected ? '2px solid #3b82f6' : '1px solid transparent',
-                    outlineOffset: '1px',
-                    zIndex: isSelected ? 50 : 'auto',
-                  }}
-                  onPointerDown={e => startMoveDrag(e, el.id)}
-                >
-                  {renderElementContent(el)}
-
-                  {/* Resize handles (only when selected) */}
-                  {isSelected && Object.entries(HANDLE_POS).map(([handle, pos]) => (
-                    <div
-                      key={handle}
-                      style={{
-                        position: 'absolute',
-                        top: pos.top, left: pos.left,
-                        width: 10, height: 10,
-                        background: 'white',
-                        border: '2px solid #3b82f6',
-                        borderRadius: 2,
-                        cursor: pos.cursor,
-                        zIndex: 100,
-                      }}
-                      onPointerDown={e => startResizeDrag(e, el.id, handle)}
-                    />
-                  ))}
-                </div>
-              );
-            })}
+            ) : renderWorksheetCopy(true)}
           </div>
         </div>
 

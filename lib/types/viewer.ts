@@ -40,6 +40,8 @@ export interface WorksheetElement {
   /** Per-model image URLs: { [modelId]: url } — used when scope === 'per-model' */
   modelImageUrl?: Record<string, string>;
   objectFit?: 'contain' | 'cover' | 'fill';
+  /** URL text size in points for QR zones; the "Scan QR" label stays 1.5pt larger. */
+  qrTextSizePt?: number;
   /** Color for arrow elements (hex). Default '#333333'. */
   arrowColor?: string;
 }

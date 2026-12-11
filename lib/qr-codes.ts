@@ -491,7 +491,7 @@ const WORKSHEET_TRANSLATIONS: Record<string, {
   en: {
     howToUse: 'How to use:',
     steps: [
-      'Print this page in landscape',
+      'Print this A4 sheet in portrait',
       'Color or paint the texture area',
       '<strong>Keep all corner markers visible</strong>',
       'Take a photo with all 4 markers visible',
@@ -505,7 +505,7 @@ const WORKSHEET_TRANSLATIONS: Record<string, {
   lv: {
     howToUse: 'Kā lietot:',
     steps: [
-      'Izdrukā šo lapu ainavas režīmā',
+      'Izdrukā šo A4 lapu portreta režīmā',
       'Iekrāso vai nokrāso faktūras zonu',
       '<strong>Pārliecinies, ka visi stūru marķieri ir redzami</strong>',
       'Uzņem fotoattēlu ar visiem 4 marķieriem',
@@ -519,7 +519,7 @@ const WORKSHEET_TRANSLATIONS: Record<string, {
   lt: {
     howToUse: 'Kaip naudoti:',
     steps: [
-      'Atspausdinkite šį lapą gulsčiai',
+      'Atspausdinkite šį A4 lapą stačiai',
       'Nuspalvinkite arba nudažykite tekstūros sritį',
       '<strong>Pasirūpinkite, kad visi kampų žymekliai būtų matomi</strong>',
       'Nufotografuokite su visais 4 žymekliais',
@@ -533,7 +533,7 @@ const WORKSHEET_TRANSLATIONS: Record<string, {
   de: {
     howToUse: 'So geht\'s:',
     steps: [
-      'Diese Seite im Querformat drucken',
+      'Dieses A4-Blatt im Hochformat drucken',
       'Die Textur ausmalen oder bemalen',
       '<strong>Alle Eckmarkierungen sichtbar lassen</strong>',
       'Foto mit allen 4 Markierungen aufnehmen',
@@ -547,7 +547,7 @@ const WORKSHEET_TRANSLATIONS: Record<string, {
   ru: {
     howToUse: 'Как использовать:',
     steps: [
-      'Распечатайте страницу в альбомном режиме',
+      'Распечатайте этот лист A4 в книжной ориентации',
       'Раскрасьте область текстуры',
       '<strong>Убедитесь, что все угловые маркеры видны</strong>',
       'Сфотографируйте с видимыми 4 маркерами',
@@ -561,7 +561,7 @@ const WORKSHEET_TRANSLATIONS: Record<string, {
   et: {
     howToUse: 'Kuidas kasutada:',
     steps: [
-      'Prindi see leht rõhtpaigutuses',
+      'Prindi see A4-leht püstpaigutuses',
       'Värvi tekstuuriala',
       '<strong>Hoia kõik nurgatähised nähtaval</strong>',
       'Tee foto kõigi 4 tähisega',
@@ -625,32 +625,23 @@ export function generateWorksheetPageContent(
 }
 
 /**
- * Wrap worksheet contents into portrait A4 sheets with two A5-landscape worksheets
- * per sheet. Teacher instruction pages retain their configured full-page layout.
+ * Wrap every worksheet into a portrait A4 sheet with two identical A5-landscape
+ * copies. Teacher instruction pages retain their configured full-page layout.
  */
 export function wrapWorksheetPages(pagesHtml: string[]): string {
   const documentPages: string[] = [];
-  let worksheetPanels: string[] = [];
-
-  const appendWorksheetSheet = () => {
-    if (worksheetPanels.length === 0) return;
-    documentPages.push(`<div class="worksheet-sheet">
-  ${worksheetPanels.map(page => `<div class="worksheet-panel">${page}</div>`).join('\n  ')}
-</div>`);
-    worksheetPanels = [];
-  };
 
   for (const page of pagesHtml) {
     if (page.includes('instr-page')) {
-      appendWorksheetSheet();
       documentPages.push(page);
       continue;
     }
 
-    worksheetPanels.push(page);
-    if (worksheetPanels.length === 2) appendWorksheetSheet();
+    documentPages.push(`<div class="worksheet-sheet">
+  <div class="worksheet-panel">${page}</div>
+  <div class="worksheet-panel">${page}</div>
+</div>`);
   }
-  appendWorksheetSheet();
 
   return `<!DOCTYPE html>
 <html>
@@ -676,6 +667,10 @@ export function wrapWorksheetPages(pagesHtml: string[]): string {
       width: 297mm; height: 210mm;
       transform: scale(0.7070707); transform-origin: top left;
       break-after: auto; page-break-after: auto;
+    }
+    .worksheet-panel > .worksheet-a5 {
+      width: 210mm; height: 148.5mm;
+      transform: none;
     }
     .header { background: #333; color: white; padding: 8px; border-radius: 6px; text-align: center; }
     .header h1 { font-size: 12pt; margin: 0 0 3px 0; color: white; }
@@ -1114,12 +1109,13 @@ export function generateWorksheetFromLayout(
     }
 
     if (el.type === 'qr-zone') {
+      const qrTextSizePt = el.qrTextSizePt ?? 5.5;
       return `
 <div style="${pos}display:flex;flex-direction:row;align-items:flex-end;justify-content:flex-start;gap:3px;padding:4px;box-sizing:border-box;overflow:hidden;">
   <img src="${qrCodeDataUrl}" alt="QR Code" style="flex-shrink:0;height:80%;width:auto;aspect-ratio:1/1;display:block;">
   <div style="display:flex;flex-direction:column;justify-content:flex-end;min-width:0;gap:2px;">
-    <div style="font-size:7pt;font-weight:600;color:#555;white-space:nowrap;">Scan QR</div>
-    <div style="font-size:5.5pt;color:#999;word-break:break-all;line-height:1.3;">${escapeHtml(displayUploadUrl || uploadUrl || '')}</div>
+    <div style="font-size:${qrTextSizePt + 1.5}pt;font-weight:600;color:#555;white-space:nowrap;">Scan QR</div>
+    <div style="font-size:${qrTextSizePt}pt;color:#999;word-break:break-all;line-height:1.3;">${escapeHtml(displayUploadUrl || uploadUrl || '')}</div>
   </div>
 </div>`.trim();
     }
@@ -1146,7 +1142,7 @@ export function generateWorksheetFromLayout(
 
   // When embedding inside wrapWorksheetPages, return just the page div
   if (innerOnly) {
-    return `<div class="ws-page" style="background:${layout.pageBackground ?? 'white'}">\n    ${elementsHtml}\n  </div>`;
+    return `<div class="ws-page worksheet-a5" style="background:${layout.pageBackground ?? 'white'}">\n    ${elementsHtml}\n  </div>`;
   }
 
   return `<!DOCTYPE html>
