@@ -1,6 +1,27 @@
 import { NavBarSupabase } from '@/components/navbar-supabase';
 import { rootDomain } from '@/lib/utils';
 
+const SUPPORTERS = [
+  {
+    name: 'State Culture Capital Foundation',
+    href: 'https://www.vkkf.lv/lv',
+    logo: '/supporters/vkkf.svg',
+    className: 'h-14',
+  },
+  {
+    name: 'Rothko Museum',
+    href: 'https://rothkomuseum.com/',
+    logo: '/supporters/rothko.svg',
+    className: 'h-10',
+  },
+  {
+    name: 'Martinsona māja',
+    href: 'https://rothkomuseum.com/apmekle/ieplano-apmeklejumu/martinsona-maja/',
+    logo: '/supporters/martinsons.svg',
+    className: 'h-10',
+  },
+];
+
 export default async function HomePage() {
   const year = new Date().getFullYear();
 
@@ -30,6 +51,31 @@ export default async function HomePage() {
             </div>
           </div>
         </main>
+
+        <section className="w-full px-4 mt-10" aria-labelledby="supported-by">
+          <div className="max-w-2xl mx-auto text-center">
+            <h2
+              id="supported-by"
+              className="text-xs font-medium uppercase tracking-widest text-gray-400"
+            >
+              Supported by
+            </h2>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-10 gap-y-6">
+              {SUPPORTERS.map((s) => (
+                <a
+                  key={s.href}
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="opacity-80 transition-opacity hover:opacity-100"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={s.logo} alt={s.name} className={`${s.className} w-auto`} />
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
 
         <footer className="w-full border-t border-gray-100 bg-white py-5 px-4 mt-10">
           <div className="flex items-center justify-between max-w-2xl mx-auto">
