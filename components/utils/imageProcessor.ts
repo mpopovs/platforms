@@ -499,8 +499,10 @@ function whiteBalanceUsingBackground(image: any, sampleBorder: number = 40): any
 
     console.log(`  📊 Border mean BGR: [${meanBGR[0].toFixed(1)}, ${meanBGR[1].toFixed(1)}, ${meanBGR[2].toFixed(1)}]`);
 
-    // Target white point (matching crop.py: 240, 240, 240)
-    const target = [240.0, 240.0, 240.0];
+    // Neutralize the paper color cast without brightening it toward white.
+    // Raising all channels to a fixed white point clips light pencil marks.
+    const neutralLuminance = (meanBGR[0] + meanBGR[1] + meanBGR[2]) / 3;
+    const target = [neutralLuminance, neutralLuminance, neutralLuminance];
     const scale = [
       target[0] / meanBGR[0],
       target[1] / meanBGR[1],
