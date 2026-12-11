@@ -364,6 +364,7 @@ function ModelManagement({ viewerId, viewerShortCode, viewerName, widgetEnabled,
                   viewerId={viewerId}
                   viewerName={viewerName}
                   widgetEnabled={widgetEnabled}
+                  models={models}
                   onDelete={refreshModels}
                   classroomViewerId={classroomViewerId}
                 />
@@ -382,6 +383,7 @@ function ModelRow({
   viewerId,
   viewerName,
   widgetEnabled,
+  models,
   onDelete,
   classroomViewerId
 }: {
@@ -390,6 +392,7 @@ function ModelRow({
   viewerId: string;
   viewerName: string;
   widgetEnabled: boolean;
+  models: ViewerModelWithTexture[];
   onDelete: () => void;
   classroomViewerId?: string | null;
 }) {
@@ -649,7 +652,9 @@ function ModelRow({
         onOpenChange={setShowTexturesDialog}
         modelId={model.id}
         modelName={model.name}
+        models={models}
         onTextureDeleted={onDelete}
+        onTextureMoved={onDelete}
         filterViewerId={classroomViewerId ?? undefined}
       />
 
@@ -868,6 +873,120 @@ function EditModelDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const KLASE_LANG_OPTIONS = [
+  { code: 'lv', flag: '🇱🇻', label: 'Latviešu' },
+  { code: 'en', flag: '🇬🇧', label: 'English' },
+  { code: 'lt', flag: '🇱🇹', label: 'Lietuvių' },
+] as const;
+
+/** Re-download worksheets for an existing classroom viewer in any supported language */
+function KlaseWorksheetsPanel({ viewerId, viewerName, hasPin }: { viewerId: string; viewerName: string; hasPin: boolean }) {
+  const [lang, setLang] = useState<string>('lv');
+  const [template, setTemplate] = useState<'klase' | 'parent'>('klase');
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [printLoading, setPrintLoading] = useState(false);
+
+  const endpoint = (format: 'pdf' | 'html') =>
+    `/api/admin/klase/${viewerId}/worksheets?lang=${lang}&format=${format}&template=${template}`;
+
+  async function downloadPdf() {
+    setPdfLoading(true);
+    try {
+      const res = await fetch(endpoint('pdf'));
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error((err as any).error || 'PDF generation failed');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${viewerName.replace(/[^a-zA-Z0-9-_ ]/g, '').trim() || 'worksheets'}-${lang}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err.message || 'PDF generation failed');
+    } finally {
+      setPdfLoading(false);
+    }
+  }
+
+  async function openPrint() {
+    // Open the window synchronously so popup blockers allow it
+    const win = window.open('', '_blank');
+    if (!win) return;
+    setPrintLoading(true);
+    try {
+      const res = await fetch(endpoint('html'));
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error((err as any).error || 'Worksheet generation failed');
+      }
+      win.document.write(await res.text());
+      win.document.close();
+      setTimeout(() => win.print(), 800);
+    } catch (err: any) {
+      win.close();
+      alert(err.message || 'Worksheet generation failed');
+    } finally {
+      setPrintLoading(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border bg-white">
+      <div className="flex items-center justify-between px-5 py-3 border-b">
+        <h2 className="font-semibold text-sm">Worksheets</h2>
+      </div>
+      <div className="p-4 flex flex-wrap items-center gap-3">
+        <div className="flex gap-1.5">
+          {KLASE_LANG_OPTIONS.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              onClick={() => setLang(l.code)}
+              className={[
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors',
+                lang === l.code
+                  ? 'bg-blue-500 text-white border-blue-500'
+                  : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300',
+              ].join(' ')}
+            >
+              <span className="text-base leading-none">{l.flag}</span>
+              {l.label}
+            </button>
+          ))}
+        </div>
+        <select
+          value={template}
+          onChange={(e) => setTemplate(e.target.value as 'klase' | 'parent')}
+          className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white text-gray-700"
+          title="Which worksheet template to use"
+        >
+          <option value="klase">This klase&apos;s template</option>
+          <option value="parent">Museum viewer&apos;s template</option>
+        </select>
+        <div className="flex gap-1.5 ml-auto">
+          <Button variant="outline" size="sm" onClick={openPrint} disabled={printLoading}>
+            {printLoading ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Eye className="h-3.5 w-3.5 mr-1.5" />}
+            Open &amp; print
+          </Button>
+          <Button size="sm" onClick={downloadPdf} disabled={pdfLoading}>
+            {pdfLoading ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Download className="h-3.5 w-3.5 mr-1.5" />}
+            {pdfLoading ? 'Generating PDF…' : 'Download PDF'}
+          </Button>
+        </div>
+        {!hasPin && (
+          <p className="w-full text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
+            The PIN for this klase is not available, so the instruction page will show a placeholder.
+            Generate a new PIN in settings to include it (this logs out open classroom displays).
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1114,6 +1233,11 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
           </div>
         </div>
       </div>
+
+      {/* ── Klase worksheets (classroom viewers only) ── */}
+      {viewer.parent_viewer_id && (
+        <KlaseWorksheetsPanel viewerId={viewer.id} viewerName={viewer.name} hasPin={!!currentPin} />
+      )}
 
       {/* ── 3D Models ── */}
       <div className="rounded-xl border bg-white">
