@@ -5,8 +5,6 @@ RUN corepack enable
 WORKDIR /app
 
 FROM base AS build
-# Only needed if better-sqlite3 has no ready-made build for this machine.
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .

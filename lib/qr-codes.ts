@@ -467,7 +467,8 @@ export function wrapWorksheetPages(pagesHtml: string[]): string {
       display: flex; flex-direction: column; overflow: hidden;
       break-after: page; page-break-after: always;
     }
-    .worksheet-panel { width: 210mm; height: 148.5mm; flex: none; overflow: hidden; }
+    /* Without "contain", Chromium counts the unscaled A4 content as too wide and shrinks every page by a quarter. */
+    .worksheet-panel { width: 210mm; height: 148.5mm; flex: none; overflow: hidden; contain: strict; }
     .worksheet-panel > .template,
     .worksheet-panel > .ws-page {
       width: 297mm; height: 210mm;

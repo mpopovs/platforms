@@ -1,3 +1,5 @@
 onlyBuiltDependencies:
-  - better-sqlite3
   - puppeteer
+# Ships ready-made builds, so nothing has to be compiled.
+ignoredBuiltDependencies:
+  - better-sqlite3

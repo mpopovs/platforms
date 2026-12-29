@@ -3,11 +3,18 @@
  *   pnpm backup          once
  *   pnpm backup --loop   every night at 02:30 (and at once if the newest backup is over a day old)
  */
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { getDataDir } from '../lib/config';
+import { DB_FILE_NAME } from '../lib/db';
 import { getBackupDir, listDatabaseBackups, makeBackup } from '../lib/backup';
 
 async function backUp() {
+  if (!existsSync(path.join(getDataDir(), DB_FILE_NAME))) {
+    console.log('Nothing to back up yet: the app has not been used.');
+    return;
+  }
   const { database, files, emptied } = await makeBackup();
   console.log(`${new Date().toISOString()} Backed up ${database}, ${files} new files, ${emptied} old files removed`);
 }
