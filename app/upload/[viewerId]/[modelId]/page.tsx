@@ -1,28 +1,18 @@
 import { notFound } from 'next/navigation';
-import { getViewerModel, getViewerConfig } from '@/lib/viewers';
+import { getViewerConfig, getViewerModel } from '@/lib/viewers';
 import { UploadPageContent } from './upload-page-content';
-import { createClient } from '@/lib/supabase/server';
 
+/** Upload page for one model, reached from the QR code on its worksheet. */
 export default async function UploadTexturePage({
-  params
+  params,
 }: {
   params: Promise<{ viewerId: string; modelId: string }>;
 }) {
   const { viewerId, modelId } = await params;
-  const supabase = await createClient();
-
-  // Get viewer
-  const viewer = await getViewerConfig(viewerId, supabase);
-  if (!viewer) {
-    notFound();
-  }
-
-  // Get model — allow model to belong to either this viewer or its parent (classroom viewers inherit models)
-  const model = await getViewerModel(modelId, supabase);
-  const validOwner = viewer.parentViewerId ?? viewerId;
-  if (!model || model.viewer_id !== validOwner) {
-    notFound();
-  }
+  const viewer = await getViewerConfig(viewerId);
+  const model = await getViewerModel(modelId);
+  // Classes use the models of their museum viewer.
+  if (!viewer || !model || model.viewer_id !== (viewer.parentViewerId ?? viewer.id)) notFound();
 
   return (
     <div className="min-h-screen">
@@ -33,9 +23,7 @@ export default async function UploadTexturePage({
         modelName={model.name}
         viewerName={viewer.name}
         viewerLogoUrl={viewer.logo_url}
-        certificateBottomImageUrl={viewer.settings?.certificateBottomImageUrl}
-        surveyEnabled={viewer.settings?.surveyEnabled ?? true}
-        surveyLanguage={viewer.settings?.surveyLanguage}
+        certificateBottomImageUrl={viewer.settings.certificateBottomImageUrl}
       />
     </div>
   );

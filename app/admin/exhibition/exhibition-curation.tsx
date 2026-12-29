@@ -57,7 +57,6 @@ import {
 import { ExhibitionGrid } from '@/components/exhibition/exhibition-grid';
 import { LiveConnectionIndicator } from '@/components/exhibition/connection-indicator';
 import { useExhibitionData } from '@/components/exhibition/use-exhibition-data';
-import { rootDomain, protocol } from '@/lib/utils';
 
 interface BrowserModel {
   id: string;
@@ -107,9 +106,11 @@ function allModelsFlat(viewers: BrowserViewer[]): Array<BrowserModel & { viewerN
 export function ExhibitionCuration({
   viewers,
   initialConfigs,
+  baseUrl,
 }: {
   viewers: BrowserViewer[];
   initialConfigs: ExhibitionConfig[];
+  baseUrl: string;
 }) {
   const [configs, setConfigs] = useState<ExhibitionConfig[]>(initialConfigs);
   const [activeConfigId, setActiveConfigId] = useState<string | null>(null);
@@ -139,7 +140,6 @@ export function ExhibitionCuration({
   const previewConfig: ExhibitionConfig = useMemo(
     () => ({
       id: activeConfigId ?? 'preview',
-      userId: '',
       name,
       layout,
       cells,
@@ -366,7 +366,7 @@ export function ExhibitionCuration({
     reader.readAsText(file);
   }
 
-  const showUrl = accessToken ? `${protocol}://${rootDomain}/exhibition?token=${accessToken}` : null;
+  const showUrl = accessToken ? `${baseUrl}/exhibition?token=${accessToken}` : null;
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
@@ -421,7 +421,7 @@ export function ExhibitionCuration({
           ) : (
             <div className="divide-y divide-gray-100">
               {configs.map((c) => {
-                const url = `${protocol}://${rootDomain}/exhibition?token=${c.accessToken}`;
+                const url = `${baseUrl}/exhibition?token=${c.accessToken}`;
                 const isActive = activeConfigId === c.id;
                 return (
                   <div

@@ -9,7 +9,7 @@ import { Model3D, Model3DHandle } from './model-3d';
 import { ViewerStartupLoader } from './viewer-startup-loader';
 import { preloadTexture } from './model-3d';
 import { deleteCachedTextures, prefetchTextures } from '@/lib/texture-cache';
-import { getStorageThumbnailUrl } from '@/lib/storage';
+import { getStorageThumbnailUrl } from '@/lib/file-urls';
 import { getIsOnline, subscribeConnectivity } from '@/lib/connectivity-monitor';
 import {
   TEXTURE_CACHE_TOUCH_INTERVAL_MS,
@@ -36,7 +36,7 @@ interface ModelCarouselProps {
 
 type DisplayMode = 'standard' | 'new-upload' | 'showcase' | 'detailed';
 
-type TextureUrls = { corrected_texture_url?: string; original_photo_url?: string } | null;
+type TextureUrls = { corrected_texture_url?: string; original_photo_url?: string | null } | null;
 
 // Full-size texture URL (skip local:// placeholder URLs)
 function getSourceTextureUrl(texture: TextureUrls, templateUrl: string | null): string | null {

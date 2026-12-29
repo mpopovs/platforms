@@ -2,11 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { Upload, CheckCircle, XCircle, Eye, Camera, RefreshCw } from 'lucide-react';
+import { Camera, RefreshCw } from 'lucide-react';
 import { processImage } from '@/components/utils/imageProcessor';
-import { QueueStatus } from './queue-status';
-import { Survey } from '@/components/survey/survey';
-import type { SupportedLanguage } from '@/components/survey/locales';
 import { CertificateDownloadButton } from './certificate-download-button';
 import { CertificateDisplay } from './certificate-display';
 
@@ -177,8 +174,6 @@ export function UploadTextureForm({
   modelName,
   viewerLogoUrl,
   certificateBottomImageUrl,
-  surveyEnabled = true,
-  surveyLanguage,
   onPreviewReady,
   show3DPreview = false,
   onUploadStart,
@@ -190,8 +185,6 @@ export function UploadTextureForm({
   modelName: string;
   viewerLogoUrl?: string | null;
   certificateBottomImageUrl?: string;
-  surveyEnabled?: boolean;
-  surveyLanguage?: string;
   onPreviewReady?: (textureUrl: string, onApprove: (previewCaptureDataUrl?: string) => void, onCancel: () => void) => void;
   show3DPreview?: boolean;
   onUploadStart?: () => void;
@@ -203,9 +196,6 @@ export function UploadTextureForm({
   const [uploading, setUploading] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [queueNumber, setQueueNumber] = useState<number | null>(null);
-  const [textureId, setTextureId] = useState<string | null>(null);
-  const [textureIdPromise, setTextureIdPromise] = useState<Promise<string> | null>(null);
-  const [showSurvey, setShowSurvey] = useState(false);
   const [uploadComplete, setUploadComplete] = useState(false);
   const [certificatePreviewCapture, setCertificatePreviewCapture] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -219,15 +209,12 @@ export function UploadTextureForm({
     setProcessedPreview(null);
     setResult(null);
     setQueueNumber(null);
-    setTextureId(null);
-    setTextureIdPromise(null);
-    setShowSurvey(false);
     setUploadComplete(false);
     setCertificatePreviewCapture(null);
   };
 
-  // Extract compress + HTTP upload so it can be reused in background and normal paths
-  const doUpload = async (uploadFile: File, croppedPreview: string): Promise<{ textureId: string; queueNumber: number }> => {
+  /** Compress and upload; returns the drawing's queue number */
+  const doUpload = async (uploadFile: File, croppedPreview: string): Promise<number> => {
     const formData = new FormData();
     formData.append('viewerId', viewerId);
     formData.append('modelId', modelId);
@@ -253,7 +240,7 @@ export function UploadTextureForm({
     if (!response.ok) {
       throw new Error(data.error + (data.hint ? '. ' + data.hint : ''));
     }
-    return { textureId: data.textureId, queueNumber: data.queueNumber };
+    return data.queueNumber;
   };
 
   useEffect(() => {
@@ -324,26 +311,7 @@ export function UploadTextureForm({
             if (previewCaptureDataUrl) {
               setCertificatePreviewCapture(previewCaptureDataUrl);
             }
-            if (surveyEnabled) {
-              // Show survey immediately; compress + upload silently in background
-              let resolveId!: (id: string) => void;
-              const promise = new Promise<string>((r) => { resolveId = r; });
-              setTextureIdPromise(promise);
-              setShowSurvey(true);
-              doUpload(capturedFile, capturedProcessed)
-                .then(({ textureId: tid, queueNumber: qn }) => {
-                  setTextureId(tid);
-                  setQueueNumber(qn);
-                  setResult({ type: 'success', message: 'Texture uploaded successfully!' });
-                  resolveId(tid);
-                })
-                .catch((err: Error) => {
-                  setResult({ type: 'error', message: err.message });
-                  resolveId(''); // unblock survey even on upload error
-                });
-            } else {
-              handleSubmit(undefined, capturedFile, capturedProcessed);
-            }
+            handleSubmit(undefined, capturedFile, capturedProcessed);
           }, () => {
             // Reset form state when cancel is clicked
             setFile(null);
@@ -392,9 +360,7 @@ export function UploadTextureForm({
     setUploading(true);
 
     try {
-      const { textureId: tid, queueNumber: qn } = await doUpload(uploadFile, croppedPreview);
-      setQueueNumber(qn);
-      setTextureId(tid);
+      setQueueNumber(await doUpload(uploadFile, croppedPreview));
       setResult({ type: 'success', message: 'Texture uploaded successfully!' });
       setUploadComplete(true);
     } catch (error: any) {
@@ -493,24 +459,8 @@ export function UploadTextureForm({
         </>
       )}
 
-      {/* Queue Status disabled */}
-
-      {/* Survey - shown after successful upload */}
-      {showSurvey && (textureId || textureIdPromise) && (
-        <Survey
-          viewerId={viewerId}
-          textureId={textureId ?? undefined}
-          textureIdPromise={textureIdPromise ?? undefined}
-          language={surveyLanguage as SupportedLanguage}
-          onComplete={() => {
-            setShowSurvey(false);
-            setUploadComplete(true);
-          }}
-        />
-      )}
-
-      {/* Restart button after upload completion (survey done or not enabled) */}
-      {uploadComplete && queueNumber && !showSurvey && (
+      {/* Restart button after upload completion */}
+      {uploadComplete && queueNumber && (
         <>
           {/* Certificate Display */}
           <div className="px-4 pt-6 pb-4">

@@ -1,7 +1,7 @@
 // Service Worker for offline-first caching on the Smart TV / kiosk viewer.
 //
 // Strategy summary (see README.md for the full explanation):
-//   - Supabase storage (textures/models): cache-first, stale-while-revalidate.
+//   - Uploaded files under /files/ (textures/models): cache-first; they never change.
 //   - Same-origin navigation (the HTML page): network-first, falling back to
 //     the saved copy when offline or the server is too slow. Serving the saved
 //     copy first meant a TV kept booting the page from an older deploy, whose
@@ -147,50 +147,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache strategy for Supabase Storage URLs (textures and models)
-  if (url.hostname.includes('supabase') && 
-      (url.pathname.includes('/storage/v1/object/') || url.pathname.includes('/object/public/'))) {
-    
-    // Determine cache based on path
-    let cacheName = TEXTURE_CACHE;
-    if (url.pathname.includes('/3d-models/') || url.pathname.includes('.glb') || url.pathname.includes('.gltf')) {
-      cacheName = MODEL_CACHE;
-    }
-
+  // Uploaded models and textures: cache-first. A stored file never changes (a new
+  // upload gets a new address), so a cached copy is always right.
+  if (url.origin === self.location.origin && url.pathname.startsWith('/files/')) {
+    // Visitors' original photos are for signed-in staff only and must not be kept.
+    if (url.pathname.startsWith('/files/original-photos/')) return;
+    const cacheName = url.pathname.startsWith('/files/3d-models/') ? MODEL_CACHE : TEXTURE_CACHE;
     event.respondWith(
-      caches.open(cacheName).then((cache) => {
-        return cache.match(event.request).then((cachedResponse) => {
-          if (cachedResponse) {
-            console.log('[SW] Serving from cache:', url.pathname);
-            
-            // Return cached response immediately, but also fetch in background to update cache
-            event.waitUntil(
-              fetch(event.request).then((freshResponse) => {
-                if (freshResponse.ok) {
-                  cache.put(event.request, freshResponse.clone());
-                }
-              }).catch(() => {
-                // Ignore fetch errors in background update
-              })
-            );
-            
-            return cachedResponse;
-          }
-
-          // Not in cache, fetch from network
-          console.log('[SW] Fetching from network:', url.pathname);
-          return fetch(event.request).then((response) => {
-            // Cache successful responses
-            if (response.ok) {
-              cache.put(event.request, response.clone());
-            }
-            return response;
-          }).catch((error) => {
-            console.error('[SW] Fetch failed:', error);
-            throw error;
-          });
-        });
-      })
+      caches.open(cacheName).then((cache) =>
+        cache.match(event.request).then(
+          (cached) =>
+            cached ||
+            fetch(event.request).then((response) => {
+              if (response.ok) event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
+              return response;
+            })
+        )
+      )
     );
     return;
   }

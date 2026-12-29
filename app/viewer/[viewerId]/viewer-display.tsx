@@ -9,7 +9,6 @@ import { Eye, Lock, Loader2 } from 'lucide-react';
 import { ModelCarousel } from '@/components/model-carousel';
 import { ViewerStartupLoader } from '@/components/viewer-startup-loader';
 import { ServiceWorkerRegistration } from '@/components/service-worker-registration';
-import { createClient } from '@/lib/supabase/client';
 import type { ViewerModelWithTexture, ViewerSettings } from '@/lib/types/viewer';
 import { cleanOldCache } from '@/lib/texture-cache';
 import { getIsOnline, startConnectivityMonitor, subscribeConnectivity } from '@/lib/connectivity-monitor';
@@ -144,12 +143,10 @@ function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerC
   const [models, setModels] = useState<ViewerModelWithTexture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [currentQueueNumber, setCurrentQueueNumber] = useState<number | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const contextRecoveryTimerRef = useRef<NodeJS.Timeout | null>(null);
   const refetchModelsRef = useRef<() => void>(() => {});
-  const supabase = createClient();
 
   // Clean old cached data on viewer startup (prevent quota issues)
   useEffect(() => {
@@ -157,47 +154,6 @@ function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerC
       console.warn('Cache cleanup failed:', err)
     );
   }, []);
-
-  // Fetch current queue number
-  useEffect(() => {
-    async function fetchCurrentQueue() {
-      const { data, error } = await supabase
-        .from('texture_queue')
-        .select('*')
-        .eq('viewer_id', viewerId)
-        .eq('status', 'displaying')
-        .order('displayed_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!error && data) {
-        setCurrentQueueNumber(data.queue_number);
-      }
-    }
-
-    fetchCurrentQueue();
-
-    // Subscribe to real-time updates
-    const channel = supabase
-      .channel('viewer-queue-updates')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'texture_queue',
-          filter: `viewer_id=eq.${viewerId}`
-        },
-        () => {
-          fetchCurrentQueue();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [viewerId]);
 
   // Fetch models with textures (background-only updates — never a page reload)
   useEffect(() => {
@@ -207,7 +163,7 @@ function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerC
       // While offline, skip background polls entirely: no failed requests
       // spamming the console, no retry loops draining performance on the TV.
       // The initial (non-background) load still attempts once so cached
-      // Supabase/SW responses can populate the UI.
+      // responses can populate the UI.
       if (isBackgroundPoll && !getIsOnline()) {
         return;
       }
@@ -442,38 +398,6 @@ function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerC
           </div>
         )}
 
-        {/* Queue Number Display - Bottom Center */}
-        {currentQueueNumber && (
-          <div 
-            style={{
-              position: 'fixed',
-              bottom: 0,
-              left: 0,
-              right: 0,
-              padding: '30px 0',
-              zIndex: 40,
-              background: 'linear-gradient(to top, rgba(0,0,0,0.8), transparent)'
-            }}
-          >
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '20px'
-            }}>
-              <span style={{ fontSize: '80px', lineHeight: '1' }}>🎫</span>
-              <span style={{
-                fontSize: '120px',
-                fontWeight: '900',
-                color: '#ffffff',
-                textShadow: '0 8px 16px rgba(0, 0, 0, 0.9)',
-                lineHeight: '1'
-              }}>
-                #{currentQueueNumber}
-              </span>
-            </div>
-          </div>
-        )}
       </div>
     );
   }

@@ -1,49 +1,29 @@
 import { notFound } from 'next/navigation';
-import { getViewerConfig, getViewerModels } from '@/lib/viewers';
-import { createClient } from '@/lib/supabase/server';
+import { getMarkerIdBase, getViewerConfig, getViewerModels } from '@/lib/viewers';
 import { AutoUploadForm } from './auto-upload-form';
 
-export default async function ViewerUploadPage({
-  params,
-}: {
-  params: Promise<{ viewerId: string }>;
-}) {
-  const { viewerId } = await params;
-  const supabase = await createClient();
+/** Upload page for a whole viewer: the worksheet's corner markers tell which model a photo belongs to. */
+export default async function ViewerUploadPage({ params }: { params: Promise<{ viewerId: string }> }) {
+  const viewer = await getViewerConfig((await params).viewerId);
+  if (!viewer) notFound();
 
-  // Get viewer config
-  const viewer = await getViewerConfig(viewerId, supabase);
-  if (!viewer) {
-    notFound();
-  }
-
-  // Classroom viewers inherit models from their parent viewer
-  const modelSourceId = viewer.parentViewerId ?? viewerId;
-
-  // Get all models for this viewer (includes marker_id_base)
-  const models = await getViewerModels(modelSourceId, supabase);
-  if (!models || models.length === 0) {
-    notFound();
-  }
-
-  // Build a minimal model list for the client component
-  const modelList = models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    model_file_url: m.model_file_url,
-    marker_id_base: m.marker_id_base ?? null,
-  }));
+  // Classes use the models of their museum viewer.
+  const models = await getViewerModels(viewer.parentViewerId ?? viewer.id);
+  if (models.length === 0) notFound();
 
   return (
     <div className="min-h-screen">
       <AutoUploadForm
-        viewerId={viewerId}
+        viewerId={viewer.id}
         viewerName={viewer.name}
         viewerLogoUrl={viewer.logo_url}
-        models={modelList}
-        surveyEnabled={viewer.settings?.surveyEnabled ?? true}
-        surveyLanguage={viewer.settings?.surveyLanguage}
-        certificateBottomImageUrl={viewer.settings?.certificateBottomImageUrl}
+        models={models.map((model) => ({
+          id: model.id,
+          name: model.name,
+          model_file_url: model.model_file_url,
+          marker_id_base: getMarkerIdBase(model),
+        }))}
+        certificateBottomImageUrl={viewer.settings.certificateBottomImageUrl}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import { customAlphabet } from 'nanoid';
-import { supabase } from './supabase';
+import { getDb } from './db';
 import {
   ExhibitionConfig,
   ExhibitionConfigRow,
@@ -29,10 +29,12 @@ export function generateExhibitionAccessToken(): string {
   return generateToken();
 }
 
-function rowToConfig(row: ExhibitionConfigRow): ExhibitionConfig {
+type StoredRow = Omit<ExhibitionConfigRow, 'config'> & { config: string };
+
+function rowToConfig(stored: StoredRow): ExhibitionConfig {
+  const row: ExhibitionConfigRow = { ...stored, config: JSON.parse(stored.config) };
   return {
     id: row.id,
-    userId: row.user_id,
     name: row.name,
     layout: row.config.layout,
     cells: row.config.cells,
@@ -56,12 +58,10 @@ function rowToConfig(row: ExhibitionConfigRow): ExhibitionConfig {
  * they need to display/copy the show URL again later).
  */
 export async function createExhibitionConfig(
-  userId: string,
   name: string,
   layout: GridLayout,
   cells: ExhibitionCellConfig[],
   tunables: Partial<ExhibitionTunables> = {},
-  supabaseClient?: any,
   display: {
     modelScale?: number;
     waterfall?: Partial<WaterfallConfig>;
@@ -71,87 +71,52 @@ export async function createExhibitionConfig(
     randomTextureTiming?: boolean;
   } = {}
 ): Promise<{ config: ExhibitionConfig; accessToken: string }> {
-  const client = supabaseClient || supabase;
   const id = generateExhibitionConfigId();
   const accessToken = generateExhibitionAccessToken();
-  const mergedTunables = { ...DEFAULT_EXHIBITION_TUNABLES, ...tunables };
+  const now = new Date().toISOString();
+  const config: ExhibitionConfigRow['config'] = {
+    layout,
+    cells,
+    tunables: { ...DEFAULT_EXHIBITION_TUNABLES, ...tunables },
+    modelScale: normalizeModelScale(display.modelScale),
+    waterfall: normalizeWaterfallConfig(display.waterfall),
+    showConnectionIndicator: normalizeShowConnectionIndicator(display.showConnectionIndicator),
+    backgroundColor: normalizeBackgroundColor(display.backgroundColor),
+    textureChangeBlink: normalizeTextureChangeBlink(display.textureChangeBlink),
+    randomTextureTiming: normalizeRandomTextureTiming(display.randomTextureTiming),
+  };
 
-  const { data, error } = await client
-    .from('exhibition_configs')
-    .insert({
-      id,
-      user_id: userId,
-      name,
-      config: {
-        layout,
-        cells,
-        tunables: mergedTunables,
-        modelScale: normalizeModelScale(display.modelScale),
-        waterfall: normalizeWaterfallConfig(display.waterfall),
-        showConnectionIndicator: normalizeShowConnectionIndicator(display.showConnectionIndicator),
-        backgroundColor: normalizeBackgroundColor(display.backgroundColor),
-        textureChangeBlink: normalizeTextureChangeBlink(display.textureChangeBlink),
-        randomTextureTiming: normalizeRandomTextureTiming(display.randomTextureTiming),
-      },
-      access_token: accessToken,
-    })
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    throw new Error(`Failed to create exhibition config: ${error?.message || 'unknown error'}`);
-  }
-
-  return { config: rowToConfig(data as ExhibitionConfigRow), accessToken };
+  const row = getDb()
+    .prepare(
+      `INSERT INTO exhibition_configs (id, name, config, access_token, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?) RETURNING *`
+    )
+    .get(id, name, JSON.stringify(config), accessToken, now, now) as StoredRow;
+  return { config: rowToConfig(row), accessToken };
 }
 
-/** Fetch a config by id — caller must verify ownership (compare userId) before returning it to the client. */
-export async function getExhibitionConfigById(id: string, supabaseClient?: any): Promise<ExhibitionConfig | null> {
-  const client = supabaseClient || supabase;
-  const { data, error } = await client
-    .from('exhibition_configs')
-    .select('*')
-    .eq('id', id)
-    .single();
-
-  if (error || !data) return null;
-  return rowToConfig(data as ExhibitionConfigRow);
+export async function getExhibitionConfigById(id: string): Promise<ExhibitionConfig | null> {
+  const row = getDb().prepare('SELECT * FROM exhibition_configs WHERE id = ?').get(id) as StoredRow | undefined;
+  return row ? rowToConfig(row) : null;
 }
 
 /**
  * Fetch a config by its public access token — used by the unauthenticated
- * /exhibition show route. No ownership check needed: possession of the
- * token IS the authorization.
+ * /exhibition show route. Possession of the token IS the authorization.
  */
-export async function getExhibitionConfigByToken(accessToken: string, supabaseClient?: any): Promise<ExhibitionConfig | null> {
-  const client = supabaseClient || supabase;
-  const { data, error } = await client
-    .from('exhibition_configs')
-    .select('*')
-    .eq('access_token', accessToken)
-    .single();
-
-  if (error || !data) return null;
-  return rowToConfig(data as ExhibitionConfigRow);
+export async function getExhibitionConfigByToken(accessToken: string): Promise<ExhibitionConfig | null> {
+  const row = getDb().prepare('SELECT * FROM exhibition_configs WHERE access_token = ?').get(accessToken) as
+    | StoredRow
+    | undefined;
+  return row ? rowToConfig(row) : null;
 }
 
-export async function listExhibitionConfigsForUser(userId: string, supabaseClient?: any): Promise<ExhibitionConfig[]> {
-  const client = supabaseClient || supabase;
-  const { data, error } = await client
-    .from('exhibition_configs')
-    .select('*')
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false });
-
-  if (error || !data) {
-    console.error('Error fetching exhibition configs:', error);
-    return [];
-  }
-
-  return (data as ExhibitionConfigRow[]).map(rowToConfig);
+export async function listExhibitionConfigs(): Promise<ExhibitionConfig[]> {
+  const rows = getDb().prepare('SELECT * FROM exhibition_configs ORDER BY updated_at DESC').all() as StoredRow[];
+  return rows.map(rowToConfig);
 }
 
-/** Update a config's layout/cells/tunables/display settings and/or name. Ownership must be verified by the caller first. */
+/** Update a config's layout/cells/tunables/display settings and/or name. Callers must check the staff login first. */
 export async function updateExhibitionConfig(
   id: string,
   updates: {
@@ -165,16 +130,12 @@ export async function updateExhibitionConfig(
     backgroundColor?: string;
     textureChangeBlink?: Partial<TextureChangeBlinkConfig>;
     randomTextureTiming?: boolean;
-  },
-  supabaseClient?: any
+  }
 ): Promise<ExhibitionConfig | null> {
-  const client = supabaseClient || supabase;
-
-  const existing = await getExhibitionConfigById(id, client);
+  const existing = await getExhibitionConfigById(id);
   if (!existing) return null;
 
-  const patch: Record<string, any> = {};
-  if (updates.name !== undefined) patch.name = updates.name;
+  let config: ExhibitionConfigRow['config'] | null = null;
   if (
     updates.layout ||
     updates.cells ||
@@ -186,7 +147,7 @@ export async function updateExhibitionConfig(
     updates.textureChangeBlink ||
     updates.randomTextureTiming !== undefined
   ) {
-    patch.config = {
+    config = {
       layout: updates.layout ?? existing.layout,
       cells: updates.cells ?? existing.cells,
       tunables: { ...existing.tunables, ...updates.tunables },
@@ -208,46 +169,24 @@ export async function updateExhibitionConfig(
     };
   }
 
-  const { data, error } = await client
-    .from('exhibition_configs')
-    .update(patch)
-    .eq('id', id)
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    throw new Error(`Failed to update exhibition config: ${error?.message || 'unknown error'}`);
-  }
-
-  return rowToConfig(data as ExhibitionConfigRow);
+  const row = getDb()
+    .prepare(
+      `UPDATE exhibition_configs
+       SET name = COALESCE(?, name), config = COALESCE(?, config), updated_at = ?
+       WHERE id = ? RETURNING *`
+    )
+    .get(updates.name ?? null, config && JSON.stringify(config), new Date().toISOString(), id) as StoredRow;
+  return rowToConfig(row);
 }
 
-/** Issues a new access token, invalidating the old show URL. Ownership must be verified by the caller first. */
-export async function regenerateExhibitionAccessToken(id: string, supabaseClient?: any): Promise<string> {
-  const client = supabaseClient || supabase;
+/** Issues a new access token, invalidating the old show URL. Callers must check the staff login first. */
+export async function regenerateExhibitionAccessToken(id: string): Promise<string> {
   const accessToken = generateExhibitionAccessToken();
-
-  const { error } = await client
-    .from('exhibition_configs')
-    .update({ access_token: accessToken })
-    .eq('id', id);
-
-  if (error) {
-    throw new Error(`Failed to regenerate access token: ${error.message}`);
-  }
-
+  getDb().prepare('UPDATE exhibition_configs SET access_token = ? WHERE id = ?').run(accessToken, id);
   return accessToken;
 }
 
-/** Ownership must be verified by the caller first. */
-export async function deleteExhibitionConfig(id: string, supabaseClient?: any): Promise<void> {
-  const client = supabaseClient || supabase;
-  const { error } = await client
-    .from('exhibition_configs')
-    .delete()
-    .eq('id', id);
-
-  if (error) {
-    throw new Error(`Failed to delete exhibition config: ${error.message}`);
-  }
+/** Callers must check the staff login first. */
+export async function deleteExhibitionConfig(id: string): Promise<void> {
+  getDb().prepare('DELETE FROM exhibition_configs WHERE id = ?').run(id);
 }

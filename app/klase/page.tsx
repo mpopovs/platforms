@@ -1,6 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
-import { KlaseFlow } from './klase-flow';
 import type { Metadata } from 'next';
+import { getAllViewerConfigs } from '@/lib/viewers';
+import { KlaseFlow } from './klase-flow';
 
 export const metadata: Metadata = {
   title: 'Klases reģistrācija | Claypixel',
@@ -9,31 +9,11 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic';
 
-type ParentViewer = {
-  id: string;
-  name: string;
-};
-
-async function getParentViewers(): Promise<ParentViewer[]> {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-
-  const { data, error } = await supabase
-    .from('viewers')
-    .select('id, name, settings')
-    .is('parent_viewer_id', null)
-    .order('created_at', { ascending: false });
-
-  if (error || !data) return [];
-
-  // Only expose viewers where the admin has enabled classroom registrations
-  return (data as any[]).filter((v) => v.settings?.classroomEnabled === true).map((v) => ({ id: v.id, name: v.name }));
-}
-
 export default async function KlasePage() {
-  const parentViewers = await getParentViewers();
+  // Only the displays where staff have turned classroom registration on.
+  const parentViewers = (await getAllViewerConfigs())
+    .filter((viewer) => !viewer.parentViewerId && viewer.settings.classroomEnabled)
+    .map(({ id, name }) => ({ id, name }));
 
   return (
     <div className="min-h-screen bg-gray-50">

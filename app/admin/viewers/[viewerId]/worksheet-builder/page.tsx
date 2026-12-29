@@ -1,38 +1,19 @@
-import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
+import { getStaff } from '@/lib/auth';
+import { getViewerConfig, getViewerModels } from '@/lib/viewers';
 import WorksheetBuilder from './worksheet-builder';
 
-export default async function WorksheetBuilderPage({
-  params,
-}: {
-  params: Promise<{ viewerId: string }>;
-}) {
-  const { viewerId } = await params;
-  const supabase = await createClient();
+export default async function WorksheetBuilderPage({ params }: { params: Promise<{ viewerId: string }> }) {
+  if (!(await getStaff())) redirect('/login');
 
-  // Auth check
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect('/login');
-
-  // Load viewer + models
-  const { data: viewer, error: viewerError } = await supabase
-    .from('viewers')
-    .select('*')
-    .eq('id', viewerId)
-    .single();
-
-  if (viewerError || !viewer) redirect('/admin');
-
-  const { data: models } = await supabase
-    .from('viewer_models')
-    .select('id, name, uv_map_url, marker_id_base, order_index, qr_code_data')
-    .eq('viewer_id', viewerId)
-    .order('order_index', { ascending: true });
+  const viewer = await getViewerConfig((await params).viewerId);
+  if (!viewer) redirect('/admin/viewers');
 
   return (
     <WorksheetBuilder
-      viewer={viewer}
-      models={models ?? []}
+      viewer={{ id: viewer.id, name: viewer.name, settings: viewer.settings }}
+      // Classes use the models of their museum viewer.
+      models={await getViewerModels(viewer.parentViewerId ?? viewer.id)}
     />
   );
 }

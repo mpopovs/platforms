@@ -1,69 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+
+import { saveTeacherSurveyResponse, type SurveyAnswer } from '@/lib/classrooms';
 import { getViewerConfig, getViewerConfigByShortCode } from '@/lib/viewers';
 
-function serviceClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
+type Context = { params: Promise<{ viewerId: string }> };
+const MAX_ANSWER_LENGTH = 5000;
 
-/** Resolve a viewer by ID or short code */
-async function resolveViewer(idOrCode: string) {
-  const supabase = serviceClient();
-  const byId = await getViewerConfig(idOrCode, supabase);
-  if (byId) return byId;
-  return getViewerConfigByShortCode(idOrCode, supabase);
-}
-
-/** GET /api/teacher-survey/[viewerId] — fetch the survey definition for a viewer */
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ viewerId: string }> },
-) {
+/** The viewer (by id or short code) and its teacher survey, if there is one to answer. */
+async function findSurvey({ params }: Context) {
   const { viewerId } = await params;
-  const config = await resolveViewer(viewerId);
-  if (!config) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
-  const survey = config.settings?.worksheetLayout?.klaseInstructionPage?.teacherSurvey;
-  if (!survey?.enabled) {
-    return NextResponse.json({ error: 'Survey not enabled' }, { status: 404 });
-  }
-
-  return NextResponse.json({ survey, viewerId: config.id });
+  const config = (await getViewerConfig(viewerId)) ?? (await getViewerConfigByShortCode(viewerId));
+  const survey = config?.settings.worksheetLayout?.klaseInstructionPage?.teacherSurvey;
+  return config && survey?.enabled ? { viewerId: config.id, survey } : null;
 }
 
-/** POST /api/teacher-survey/[viewerId] — submit a survey response */
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ viewerId: string }> },
-) {
-  const { viewerId } = await params;
-  const body = await req.json();
-  const { answers, pin, lang } = body;
+/** GET: the survey questions. */
+export async function GET(_request: NextRequest, context: Context) {
+  const found = await findSurvey(context);
+  return found
+    ? NextResponse.json({ survey: found.survey, viewerId: found.viewerId })
+    : NextResponse.json({ error: 'Survey not found' }, { status: 404 });
+}
 
-  if (!answers || !Array.isArray(answers)) {
-    return NextResponse.json({ error: 'answers array required' }, { status: 400 });
-  }
+/** POST { answers, pin, lang }: a teacher's answers. Public, so only answers to real questions are kept. */
+export async function POST(request: NextRequest, context: Context) {
+  const { answers, pin, lang } = await request.json();
+  if (!Array.isArray(answers)) return NextResponse.json({ error: 'answers array required' }, { status: 400 });
 
-  const config = await resolveViewer(viewerId);
-  if (!config) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const survey = config.settings?.worksheetLayout?.klaseInstructionPage?.teacherSurvey;
-  if (!survey?.enabled) return NextResponse.json({ error: 'Survey not enabled' }, { status: 404 });
+  const found = await findSurvey(context);
+  if (!found) return NextResponse.json({ error: 'Survey not found' }, { status: 404 });
 
-  const supabase = serviceClient();
-  const { error } = await supabase.from('teacher_survey_responses').insert({
-    viewer_id: config.id,
-    pin: pin || null,
-    lang: lang || 'en',
-    answers,
+  const text = (value: unknown) => String(value ?? '').slice(0, MAX_ANSWER_LENGTH);
+  const accepted = (found.survey.questions ?? []).flatMap((question): SurveyAnswer[] => {
+    const answer = answers.find((a) => a?.question_id === question.id);
+    if (!answer) return [];
+    const value = Array.isArray(answer.value) ? answer.value.slice(0, 50).map(text) : text(answer.value);
+    return [{ question_id: question.id, value }];
   });
 
-  if (error) {
-    console.error('[teacher-survey] insert error:', error);
-    return NextResponse.json({ error: 'Failed to save response' }, { status: 500 });
-  }
-
+  await saveTeacherSurveyResponse({
+    viewerId: found.viewerId,
+    pin: pin ? text(pin).slice(0, 20) : null,
+    lang: text(lang || 'en').slice(0, 5),
+    answers: accepted,
+  });
   return NextResponse.json({ ok: true });
 }

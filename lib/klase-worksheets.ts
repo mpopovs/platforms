@@ -1,4 +1,6 @@
-import { getViewerModels } from '@/lib/viewers';
+import { getBaseUrl } from '@/lib/config';
+import { renderWorksheetPdf } from '@/lib/pdf';
+import { getMarkerIdBase, getViewerConfig, getViewerModels } from '@/lib/viewers';
 import { generateQRCodeImage, generateWorksheetPageContent, generateWorksheetFromLayout, generateKlaseInstructionPageContent, wrapWorksheetPages } from '@/lib/qr-codes';
 import type { ViewerConfig, WorksheetLayout } from '@/lib/types/viewer';
 
@@ -22,13 +24,12 @@ export async function buildKlaseWorksheetHtml(options: {
   plainPin?: string;
   /** Layout to render instead of the parent viewer's (e.g. the klase's own edited copy) */
   worksheetLayout?: WorksheetLayout;
-  supabase?: any;
 }): Promise<{ html: string; modelCount: number }> {
-  const { classroomId, shortCode, classroomName, parentViewerId, parentConfig, baseUrl, lang, mode, plainPin, supabase } = options;
+  const { classroomId, shortCode, classroomName, parentViewerId, parentConfig, baseUrl, lang, mode, plainPin } = options;
   const customLayout = options.worksheetLayout ?? parentConfig.settings?.worksheetLayout;
 
   // Fetch parent viewer's models to generate worksheets
-  const models = await getViewerModels(parentViewerId, supabase);
+  const models = await getViewerModels(parentViewerId);
 
   const viewerLink = `${baseUrl}/v/${shortCode}`;
   // Short display URL shown as text next to QR — human-typeable, redirects to /upload/[classroomId]
@@ -43,8 +44,7 @@ export async function buildKlaseWorksheetHtml(options: {
     if (mode === 'autodetect') {
       // All worksheets share one viewer-level URL; ArUco markers identify the model
       uploadUrl = `${baseUrl}/upload/${classroomId}`;
-      // Use the model's stored marker_id_base, falling back to order_index * 4
-      markerIdBase = model.marker_id_base ?? (model.order_index * 4);
+      markerIdBase = getMarkerIdBase(model);
     } else {
       // Standard mode: each worksheet has its own QR code pointing to that model
       uploadUrl = `${baseUrl}/upload/${classroomId}/${model.id}`;
@@ -122,4 +122,32 @@ export async function buildKlaseWorksheetHtml(options: {
   }
 
   return { html: wrapWorksheetPages(pageContents), modelCount: models.length };
+}
+
+/** A class's worksheets as a PDF, using the class's own copy of the layout. */
+export async function buildClassWorksheetPdf(
+  classroom: ViewerConfig,
+  lang: string,
+  mode: 'standard' | 'autodetect',
+  plainPin: string | undefined
+): Promise<Buffer> {
+  const parentConfig = classroom.parentViewerId && (await getViewerConfig(classroom.parentViewerId));
+  if (!parentConfig || !classroom.shortCode) throw new Error('Not a class');
+  const { html } = await buildKlaseWorksheetHtml({
+    classroomId: classroom.id,
+    shortCode: classroom.shortCode,
+    classroomName: classroom.name,
+    parentViewerId: parentConfig.id,
+    parentConfig,
+    baseUrl: getBaseUrl(),
+    lang,
+    mode,
+    plainPin,
+    worksheetLayout: classroom.settings.worksheetLayout,
+  });
+  return renderWorksheetPdf(html);
+}
+
+export function isKlaseWorksheetLang(lang: unknown): lang is (typeof KLASE_WORKSHEET_LANGS)[number] {
+  return (KLASE_WORKSHEET_LANGS as readonly unknown[]).includes(lang);
 }

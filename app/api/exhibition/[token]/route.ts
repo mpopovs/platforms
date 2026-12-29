@@ -5,7 +5,7 @@ import { getExhibitionConfigByToken } from '@/lib/exhibition';
  * GET /api/exhibition/[token]
  * Public, unauthenticated endpoint for the fullscreen /exhibition show route
  * running on the gallery/show computer — possession of the long, unguessable
- * access token IS the authorization (no Supabase login required there).
+ * access token IS the authorization (no staff login required there).
  */
 export async function GET(
   request: NextRequest,
@@ -26,7 +26,7 @@ export async function GET(
 
     // Never echo the token back — the caller already has it, and this
     // response may end up logged/cached on the show machine.
-    const { accessToken, userId, ...publicConfig } = config;
+    const { accessToken: _accessToken, ...publicConfig } = config;
 
     return NextResponse.json({ success: true, config: publicConfig });
   } catch (error: any) {

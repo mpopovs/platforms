@@ -1,13 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-// lib/storage.ts (imported transitively via getStorageThumbnailUrl) pulls in
-// lib/supabase.ts, which instantiates a Supabase client from env vars at
-// module-load time. Set harmless dummy values first so this test is hermetic
-// (doesn't require a real .env file to exist).
-process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'https://example.test';
-process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= 'test-anon-key';
-
 const { resolveCellTexture } = require('../components/exhibition/use-cell-texture');
 const { createDefaultCellConfig } = require('../lib/types/exhibition');
 import type { ViewerModelWithAllTextures, ModelTextureRow } from '../lib/types/viewer';
@@ -16,8 +9,8 @@ function makeTexture(id: string, uploadedAt: string, overrides: Partial<ModelTex
   return {
     id,
     model_id: 'model_1',
-    original_photo_url: `https://db.example.com/storage/v1/object/public/user-texture-photos/${id}.jpg`,
-    corrected_texture_url: `https://db.example.com/storage/v1/object/public/processed-textures/${id}.webp`,
+    original_photo_url: `/files/original-photos/${id}.jpg`,
+    corrected_texture_url: `/files/processed-textures/${id}.webp`,
     uploaded_at: uploadedAt,
     processed_at: uploadedAt,
     ...overrides,
@@ -29,8 +22,8 @@ function makeModel(textures: ModelTextureRow[], overrides: Partial<ViewerModelWi
     id: 'model_1',
     viewer_id: 'viewer_1',
     name: 'Test Model',
-    model_file_url: 'https://db.example.com/storage/v1/object/public/3d-models/model_1/model.glb',
-    texture_template_url: 'https://db.example.com/storage/v1/object/public/texture-templates/model_1/template.png',
+    model_file_url: '/files/3d-models/model_1/model.glb',
+    texture_template_url: '/files/texture-templates/model_1/template.png',
     qr_code_data: '{}',
     qr_code_image_url: null,
     order_index: 0,

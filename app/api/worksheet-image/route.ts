@@ -1,36 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
 
+import { rejectUnlessStaff } from '@/lib/auth';
+import { BUCKETS, saveImage } from '@/lib/storage';
+import { getViewerConfig } from '@/lib/viewers';
+
+/** POST { viewerId, file }: store a picture used in the worksheet builder. */
 export async function POST(request: NextRequest) {
-  try {
-    const supabase = await createClient();
-    const formData = await request.formData();
+  const rejected = await rejectUnlessStaff();
+  if (rejected) return rejected;
 
-    const viewerId = formData.get('viewerId') as string;
-    const file = formData.get('file') as File;
+  const form = await request.formData();
+  const viewer = await getViewerConfig(String(form.get('viewerId')));
+  if (!viewer) return NextResponse.json({ error: 'Viewer not found' }, { status: 404 });
 
-    if (!viewerId || !file) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-    }
-
-    const filePath = `worksheet-images/${viewerId}/${Date.now()}.webp`;
-
-    const { error: uploadError } = await supabase.storage
-      .from('texture-templates')
-      .upload(filePath, file, { contentType: file.type, upsert: false });
-
-    if (uploadError) {
-      console.error('Error uploading worksheet image:', uploadError);
-      return NextResponse.json({ error: 'Failed to upload image' }, { status: 500 });
-    }
-
-    const { data: urlData } = supabase.storage
-      .from('texture-templates')
-      .getPublicUrl(filePath);
-
-    return NextResponse.json({ url: urlData.publicUrl });
-  } catch (error) {
-    console.error('Error in worksheet-image upload:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-  }
+  const saved = await saveImage(BUCKETS.TEXTURE_TEMPLATES, ['worksheet-images', viewer.id], form.get('file'));
+  if ('error' in saved) return NextResponse.json({ error: saved.error }, { status: 400 });
+  return NextResponse.json({ url: saved.url });
 }

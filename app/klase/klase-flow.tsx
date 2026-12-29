@@ -10,8 +10,7 @@ type RegistrationResult = {
   shortCode: string;
   classroomName: string;
   modelCount: number;
-  worksheetHtml: string;
-  mode: 'standard' | 'autodetect';
+  emailSent: boolean;
 };
 
 type LangCode = 'en' | 'lv' | 'lt';
@@ -230,23 +229,14 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
     }
   }
 
-  function openWorksheets() {
-    if (!result) return;
-    const win = window.open('', '_blank');
-    if (!win) return;
-    win.document.write(result.worksheetHtml);
-    win.document.close();
-    setTimeout(() => win.print(), 800);
-  }
-
   async function downloadPdf() {
     if (!result) return;
     setPdfLoading(true);
     try {
-      const res = await fetch('/api/pdf', {
+      const res = await fetch('/api/klase/worksheets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ html: result.worksheetHtml }),
+        body: JSON.stringify({ shortCode: result.shortCode, pin: result.pin, lang }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -278,6 +268,22 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
           <h2 className="text-2xl font-bold text-gray-900">{result.classroomName}</h2>
         </div>
 
+        <dl className="rounded-xl bg-gray-50 p-4 space-y-3 text-sm">
+          <div>
+            <dt className="text-gray-500">{t.displayLinkLabel}</dt>
+            <dd>
+              <a href={result.viewerLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline break-all">
+                {result.viewerLink}
+              </a>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">{t.pinLabel}</dt>
+            <dd className="text-2xl font-mono font-bold tracking-widest text-gray-900">{result.pin}</dd>
+            <dd className="text-xs text-gray-500">{t.pinHint}</dd>
+          </div>
+        </dl>
+
         {/* Print worksheets */}
         <button
           onClick={downloadPdf}
@@ -302,7 +308,7 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
           )}
         </button>
 
-        {submittedEmail ? (
+        {result.emailSent ? (
           <p className="text-center text-sm text-green-700 bg-green-50 rounded-xl px-4 py-2">
             {t.emailSent(submittedEmail)}
           </p>
@@ -449,7 +455,10 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
       </div>
 
       {/* Museum viewer picker */}
-      {parentViewers.length > 0 && (
+      {parentViewers.length === 1 && (
+        <input type="hidden" name="parent_viewer_id" value={parentViewers[0].id} />
+      )}
+      {parentViewers.length > 1 && (
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="parent_viewer_id">
             {t.museumDisplay} <span className="text-red-500">*</span>

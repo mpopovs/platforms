@@ -7,8 +7,6 @@ import { processImage } from '@/components/utils/imageProcessor';
 import { Inline3DPreview } from './[modelId]/inline-3d-preview';
 import { CertificateDisplay } from './[modelId]/certificate-display';
 import { CertificateDownloadButton } from './[modelId]/certificate-download-button';
-import { Survey } from '@/components/survey/survey';
-import type { SupportedLanguage } from '@/components/survey/locales';
 
 /** Slim model descriptor passed from the server component */
 export interface UploadModelInfo {
@@ -107,8 +105,6 @@ interface AutoUploadFormProps {
   viewerName: string;
   viewerLogoUrl?: string | null;
   models: UploadModelInfo[];
-  surveyEnabled?: boolean;
-  surveyLanguage?: string;
   certificateBottomImageUrl?: string;
 }
 
@@ -117,7 +113,6 @@ type Phase =
   | 'processing' // ArUco detection in progress
   | 'preview3d'  // showing 3D preview before upload
   | 'uploading'  // sending to server
-  | 'survey'     // survey shown, upload running in bg
   | 'done'       // upload complete, show certificate
   | 'error';     // detection or upload failed
 
@@ -126,8 +121,6 @@ export function AutoUploadForm({
   viewerName,
   viewerLogoUrl,
   models,
-  surveyEnabled = true,
-  surveyLanguage,
   certificateBottomImageUrl,
 }: AutoUploadFormProps) {
   const [phase, setPhase] = useState<Phase>('idle');
@@ -143,12 +136,8 @@ export function AutoUploadForm({
   const [previewCancel, setPreviewCancel] = useState<(() => void) | null>(null);
 
   // Upload result
-  const [textureId, setTextureId] = useState<string | null>(null);
-  const [textureIdPromise, setTextureIdPromise] = useState<Promise<string> | null>(null);
   const [queueNumber, setQueueNumber] = useState<number | null>(null);
   const [certificatePreviewCapture, setCertificatePreviewCapture] = useState<string | null>(null);
-  const [uploadComplete, setUploadComplete] = useState(false);
-  const [showSurvey, setShowSurvey] = useState(false);
 
   useEffect(() => {
     // Preload OpenCV.js if not already present
@@ -159,12 +148,12 @@ export function AutoUploadForm({
     }
   }, []);
 
-  /** Perform the actual HTTP upload; returns textureId + queueNumber */
+  /** Perform the actual HTTP upload; returns the drawing's queue number */
   const doUpload = async (
     rawFile: File,
     croppedDataUrl: string,
     modelId: string
-  ): Promise<{ textureId: string; queueNumber: number }> => {
+  ): Promise<number> => {
     const optimizedBlob = await convertToOptimalFormat(croppedDataUrl);
     const ext = optimizedBlob.type === 'image/webp' ? '.webp' : '.jpg';
     const processedFile = new File(
@@ -184,7 +173,7 @@ export function AutoUploadForm({
     const res = await fetch('/api/upload-texture', { method: 'POST', body: form });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error + (data.hint ? '. ' + data.hint : ''));
-    return { textureId: data.textureId, queueNumber: data.queueNumber };
+    return data.queueNumber;
   };
 
   const handleRestart = () => {
@@ -193,12 +182,8 @@ export function AutoUploadForm({
     setDetectedModel(null);
     setPreview(null);
     setProcessedPreview(null);
-    setTextureId(null);
-    setTextureIdPromise(null);
     setQueueNumber(null);
     setCertificatePreviewCapture(null);
-    setUploadComplete(false);
-    setShowSurvey(false);
     setPreviewApprove(null);
     setPreviewCancel(null);
   };
@@ -258,37 +243,16 @@ export function AutoUploadForm({
 
       setPreviewApprove(() => (captureDataUrl?: string) => {
         if (captureDataUrl) setCertificatePreviewCapture(captureDataUrl);
-        if (surveyEnabled) {
-          let resolveId!: (id: string) => void;
-          const promise = new Promise<string>((r) => { resolveId = r; });
-          setTextureIdPromise(promise);
-          setPhase('survey');
-          setShowSurvey(true);
-          doUpload(capturedFile, capturedDataUrl, capturedModel.id)
-            .then(({ textureId: tid, queueNumber: qn }) => {
-              setTextureId(tid);
-              setQueueNumber(qn);
-              resolveId(tid);
-            })
-            .catch((err: Error) => {
-              setPhase('error');
-              setErrorMsg(err.message);
-              resolveId('');
-            });
-        } else {
-          setPhase('uploading');
-          doUpload(capturedFile, capturedDataUrl, capturedModel.id)
-            .then(({ textureId: tid, queueNumber: qn }) => {
-              setTextureId(tid);
-              setQueueNumber(qn);
-              setUploadComplete(true);
-              setPhase('done');
-            })
-            .catch((err: Error) => {
-              setPhase('error');
-              setErrorMsg(err.message || 'Upload failed. Please try again.');
-            });
-        }
+        setPhase('uploading');
+        doUpload(capturedFile, capturedDataUrl, capturedModel.id)
+          .then((queueNumber) => {
+            setQueueNumber(queueNumber);
+            setPhase('done');
+          })
+          .catch((err: Error) => {
+            setPhase('error');
+            setErrorMsg(err.message || 'Upload failed. Please try again.');
+          });
       });
       setPreviewCancel(() => () => handleRestart());
     } catch (err: any) {
@@ -305,7 +269,6 @@ export function AutoUploadForm({
   const isUploading = phase === 'uploading';
   const isError = phase === 'error';
   const isDone = phase === 'done';
-  const isSurvey = phase === 'survey';
   const isPreview3d = phase === 'preview3d';
 
   // ── 3D preview (full-screen, replaces everything) ──────────────────────
@@ -352,21 +315,6 @@ export function AutoUploadForm({
             </div>
           </div>
         </>
-      )}
-
-      {/* ── Survey ── */}
-      {isSurvey && (textureId || textureIdPromise) && (
-        <Survey
-          viewerId={viewerId}
-          textureId={textureId ?? undefined}
-          textureIdPromise={textureIdPromise ?? undefined}
-          language={surveyLanguage as SupportedLanguage}
-          onComplete={() => {
-            setShowSurvey(false);
-            setUploadComplete(true);
-            setPhase('done');
-          }}
-        />
       )}
 
       {/* ── Done / certificate ── */}

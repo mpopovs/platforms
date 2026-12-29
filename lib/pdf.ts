@@ -1,89 +1,82 @@
-/**
- * Server-only helpers for rendering worksheet HTML to an A4 PDF with Puppeteer.
- */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { FILES_PATH } from './file-urls';
+import { resolveFileUrl } from './storage';
 
-/**
- * Fetch all external http(s) image URLs that appear in the HTML (src attributes and
- * background-image CSS) and replace them with inline base64 data URIs so Puppeteer
- * doesn't need to make any network requests.
- */
-async function inlineExternalImages(html: string): Promise<string> {
-  // Collect unique external URLs from:
-  //   src="https://..." or src='https://...'
-  //   url('https://...') or url("https://...")
-  const urlPattern = /(?:src=["']|url\(["']?)(https?:\/\/[^"')>]+)(?:["']|\)|["']>)/g;
-  const uniqueUrls = new Set<string>();
-  let m: RegExpExecArray | null;
-  while ((m = urlPattern.exec(html)) !== null) {
-    uniqueUrls.add(m[1]);
+/** Server-only helpers for rendering worksheet HTML to an A4 PDF with Puppeteer. */
+
+const IMAGE_TYPES: Record<string, string> = {
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+
+/** Put stored images straight into the HTML, so the PDF browser needs no network at all. */
+async function inlineStoredImages(html: string): Promise<string> {
+  const urls = new Set(html.match(new RegExp(`${FILES_PATH}[\\w./-]+`, 'g')));
+  for (const url of urls) {
+    const stored = resolveFileUrl(url);
+    const type = stored && IMAGE_TYPES[path.extname(stored.file).toLowerCase()];
+    if (!type) continue;
+    try {
+      const data = await fs.readFile(stored.file, 'base64');
+      html = html.replaceAll(url, `data:${type};base64,${data}`);
+    } catch (error) {
+      console.error('Worksheet image is missing:', url, error);
+    }
   }
-
-  if (uniqueUrls.size === 0) return html;
-
-  // Fetch all in parallel
-  const replacements = new Map<string, string>();
-  await Promise.all(
-    Array.from(uniqueUrls).map(async (url) => {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) return;
-        const contentType = res.headers.get('content-type') ?? 'image/png';
-        const buf = await res.arrayBuffer();
-        const b64 = Buffer.from(buf).toString('base64');
-        replacements.set(url, `data:${contentType};base64,${b64}`);
-      } catch {
-        // leave original URL if fetch fails
-      }
-    })
-  );
-
-  // Replace each URL with its data URI
-  let result = html;
-  for (const [url, dataUri] of replacements) {
-    // Escape special regex chars in the URL
-    const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    result = result.replace(new RegExp(escaped, 'g'), dataUri);
-  }
-  return result;
+  return html;
 }
 
-/** Render worksheet HTML to a PDF buffer (portrait A4, zero margins). */
-export async function renderWorksheetPdf(html: string): Promise<Buffer> {
-  // Pre-fetch all external images and inline them as base64 data URIs
-  const inlinedHtml = await inlineExternalImages(html);
+// One PDF at a time: each needs its own Chromium, and a small server can't run many at once.
+let previous: Promise<unknown> = Promise.resolve();
 
-  // Lazy-load puppeteer so it stays server-only and doesn't affect client bundles
+/** Render worksheet HTML to a PDF buffer (portrait A4, zero margins). */
+export function renderWorksheetPdf(html: string): Promise<Buffer> {
+  const pdf = previous.then(() => render(html));
+  previous = pdf.catch(() => {});
+  return pdf;
+}
+
+async function render(html: string): Promise<Buffer> {
+  const inlinedHtml = await inlineStoredImages(html);
+
+  // Loaded only when needed, because it is large.
   const puppeteer = await import('puppeteer');
   const browser = await puppeteer.default.launch({
     headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-    ],
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
   });
 
   try {
     const page = await browser.newPage();
+    // The page contains names typed in by visitors, so it may neither run scripts nor open addresses.
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request', (request) => {
+      if (/^(data|about):/.test(request.url())) request.continue();
+      else request.abort();
+    });
 
     // Set viewport to portrait A4 so paired worksheet panels compute at their print size
     // before the PDF is rendered (210mm × 297mm at 96dpi ≈ 794×1123px).
     await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 1 });
-
-    // All assets are now inline base64 — domcontentloaded is sufficient
-    await page.setContent(inlinedHtml, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.setContent(inlinedHtml, { waitUntil: 'load', timeout: 30000 });
 
     // Generate PDF: portrait A4 by default; named @page rules preserve configured
     // full-page instruction orientations.
-    return Buffer.from(await page.pdf({
-      width: '210mm',
-      height: '297mm',
-      printBackground: true,
-      margin: { top: 0, right: 0, bottom: 0, left: 0 },
-      preferCSSPageSize: true,
-    }));
+    return Buffer.from(
+      await page.pdf({
+        width: '210mm',
+        height: '297mm',
+        printBackground: true,
+        margin: { top: 0, right: 0, bottom: 0, left: 0 },
+        preferCSSPageSize: true,
+      })
+    );
   } finally {
-    try { await browser.close(); } catch {}
+    await browser.close().catch(() => {});
   }
 }

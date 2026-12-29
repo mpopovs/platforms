@@ -3,6 +3,8 @@
  * Stores texture blobs and metadata to survive browser restarts
  */
 
+import { FILES_PATH } from './file-urls';
+
 const DB_NAME = 'viewer-textures-db';
 const DB_VERSION = 1;
 const TEXTURE_STORE = 'textures';
@@ -353,23 +355,16 @@ export async function getCachedTextureUrls(urls: string[]): Promise<Set<string>>
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-const RENDER_IMAGE_PATH = '/storage/v1/render/image/public/';
-const OBJECT_PATH = '/storage/v1/object/public/';
-
 /**
- * Fetch a texture image. Asks for WebP (the image transformation endpoint only
- * converts when the Accept header allows it — fetch() sends *\/* by default),
- * and if a resized (render/image) URL fails, falls back to the original file so
- * a transformation error never leaves the model untextured.
+ * Fetch a texture image. If a resized copy (?width=...) fails, falls back to the
+ * original file, so a resizing error never leaves the model untextured.
  */
 export async function fetchTexture(url: string, signal?: AbortSignal): Promise<Response> {
-  const headers = { Accept: 'image/webp,image/*;q=0.8' };
-  const response = await fetch(url, { signal, headers });
-  if (response.ok || !url.includes(RENDER_IMAGE_PATH)) return response;
+  const response = await fetch(url, { signal });
+  if (response.ok || !url.startsWith(FILES_PATH) || !url.includes('?')) return response;
 
   console.warn(`[Texture] Resized texture failed (HTTP ${response.status}), using original:`, url);
-  const originalUrl = url.replace(RENDER_IMAGE_PATH, OBJECT_PATH).split('?')[0];
-  return fetch(originalUrl, { signal, headers });
+  return fetch(url.split('?')[0], { signal });
 }
 
 /**

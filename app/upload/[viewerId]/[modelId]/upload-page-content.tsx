@@ -12,8 +12,6 @@ interface UploadPageContentProps {
   viewerName: string;
   viewerLogoUrl?: string | null;
   certificateBottomImageUrl?: string;
-  surveyEnabled?: boolean;
-  surveyLanguage?: string;
 }
 
 export function UploadPageContent({
@@ -23,9 +21,7 @@ export function UploadPageContent({
   modelName,
   viewerName,
   viewerLogoUrl,
-  certificateBottomImageUrl,
-  surveyEnabled = true,
-  surveyLanguage
+  certificateBottomImageUrl
 }: UploadPageContentProps) {
   const [show3DPreview, setShow3DPreview] = useState(false);
   const [processedTextureUrl, setProcessedTextureUrl] = useState<string | null>(null);
@@ -91,8 +87,6 @@ export function UploadPageContent({
         modelName={modelName}
         viewerLogoUrl={viewerLogoUrl}
         certificateBottomImageUrl={certificateBottomImageUrl}
-        surveyEnabled={surveyEnabled}
-        surveyLanguage={surveyLanguage}
         onPreviewReady={(textureUrl, onApprove, onCancel) => {
           setProcessedTextureUrl(textureUrl);
           setOnApproveCallback(() => onApprove);

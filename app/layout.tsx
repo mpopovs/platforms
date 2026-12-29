@@ -8,8 +8,8 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: 'Claypixel platform',
-  description: 'Colorize and enhance your 3D models with Claypixel directly from this platform.'
+  title: 'Claypixels',
+  description: 'Colour a worksheet, photograph it, and see your drawing on a 3D model.'
 };
 
 export default function RootLayout({

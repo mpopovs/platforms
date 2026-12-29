@@ -1,6 +1,6 @@
 import type { ExhibitionConfig } from '@/lib/types/exhibition';
 import type { ViewerModelWithAllTextures } from '@/lib/types/viewer';
-import { getStorageThumbnailUrl } from '@/lib/storage';
+import { getStorageThumbnailUrl } from '@/lib/file-urls';
 import { resolveCellTexture } from './use-cell-texture';
 
 export interface ExhibitionAsset {

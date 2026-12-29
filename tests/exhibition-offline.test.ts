@@ -1,10 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-// lib/storage.ts (via getStorageThumbnailUrl) creates a Supabase client from env vars at load time.
-process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'https://example.test';
-process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= 'test-anon-key';
-
 const { collectExhibitionAssets } = require('../components/exhibition/exhibition-assets');
 const { resolveCellTexture } = require('../components/exhibition/use-cell-texture');
 const {
@@ -14,13 +10,13 @@ const {
 } = require('../lib/types/exhibition');
 import type { ViewerModelWithAllTextures, ModelTextureRow } from '../lib/types/viewer';
 
-const storage = (path: string) => `https://db.example.com/storage/v1/object/public/${path}`;
+const storage = (path: string) => `/files/${path}`;
 
 function makeTexture(id: string, modelId: string, uploadedAt: string): ModelTextureRow {
   return {
     id,
     model_id: modelId,
-    original_photo_url: storage(`user-texture-photos/${id}.jpg`),
+    original_photo_url: storage(`original-photos/${id}.jpg`),
     corrected_texture_url: storage(`processed-textures/${id}.webp`),
     uploaded_at: uploadedAt,
     processed_at: uploadedAt,

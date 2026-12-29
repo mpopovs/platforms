@@ -1,5 +1,13 @@
-import { NavBarSupabase } from '@/components/navbar-supabase';
-import { rootDomain } from '@/lib/utils';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { NavBar } from '@/components/navbar';
+import { Button } from '@/components/ui/button';
+import { getMuseumName } from '@/lib/config';
+import { getAllViewerConfigs } from '@/lib/viewers';
+
+export function generateMetadata(): Metadata {
+  return { title: getMuseumName() };
+}
 
 const SUPPORTERS = [
   {
@@ -24,30 +32,24 @@ const SUPPORTERS = [
 
 export default async function HomePage() {
   const year = new Date().getFullYear();
+  const canRegisterClass = (await getAllViewerConfigs()).some((v) => !v.parentViewerId && v.settings.classroomEnabled);
 
   return (
     <>
-      <NavBarSupabase />
+      <NavBar />
       <div className="flex min-h-screen flex-col bg-gradient-to-b from-blue-50 to-white">
         <main className="flex flex-1 flex-col items-center justify-center p-4 pt-20">
           <div className="w-full max-w-2xl space-y-10">
             <div className="text-center">
-              <h1 className="text-4xl font-bold tracking-tight text-gray-900">
-                {rootDomain}
-              </h1>
+              <h1 className="text-4xl font-bold tracking-tight text-gray-900">{getMuseumName()}</h1>
               <p className="mt-3 text-lg text-gray-500">
-                Phygital 3D experience platform
+                Colour a worksheet, photograph it, and see your drawing on a 3D model.
               </p>
-            </div>
-
-            <div className="rounded-2xl border border-gray-100 bg-white p-8 shadow-sm space-y-4">
-              <h2 className="text-xl font-semibold text-gray-800">What is this?</h2>
-              <p className="text-gray-600 leading-relaxed">
-                This platform lets you create phygital experiences and share them with
-                your audience. Admins set up <strong>viewers, 3D models</strong> — each one displays a 3D model
-                that visitors can personalise by uploading their own drawings. The uploaded
-                image wraps around the model in real time, so every visitor sees a unique result.
-              </p>
+              {canRegisterClass && (
+                <Button asChild size="lg" className="mt-8">
+                  <Link href="/klase">Klases reģistrācija / Register a class</Link>
+                </Button>
+              )}
             </div>
           </div>
         </main>
@@ -92,5 +94,3 @@ export default async function HomePage() {
     </>
   );
 }
-
-

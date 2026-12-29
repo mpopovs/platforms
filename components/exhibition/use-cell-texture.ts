@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cyclingUsesInterval, nextCycleIndex, nextTextureChangeDelayMs, type ExhibitionCellConfig } from '@/lib/types/exhibition';
 import type { ViewerModelWithAllTextures, ModelTextureRow } from '@/lib/types/viewer';
-import { getStorageThumbnailUrl } from '@/lib/storage';
+import { getStorageThumbnailUrl } from '@/lib/file-urls';
 
 export interface CellTextureResult {
   /** Ready-to-render (possibly imgproxy-resized) texture URL, or null while nothing is available. */

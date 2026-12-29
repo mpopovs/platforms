@@ -1,26 +1,18 @@
-import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { getStaff } from '@/lib/auth';
 import { LoginForm } from './login-form';
 
-export default async function LoginPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+export const metadata: Metadata = { title: 'Staff sign in' };
 
-  // If already logged in, redirect to admin
-  if (user) {
-    redirect('/admin');
-  }
+export default async function LoginPage() {
+  if (await getStaff()) redirect('/admin/viewers');
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-lg shadow-md p-8">
-          <h1 className="text-2xl font-bold text-center mb-6">Login</h1>
-          <Suspense fallback={null}>
-            <LoginForm />
-          </Suspense>
-        </div>
+      <div className="w-full max-w-md bg-white rounded-lg shadow-md p-8">
+        <h1 className="text-2xl font-bold text-center mb-6">Staff sign in</h1>
+        <LoginForm />
       </div>
     </div>
   );

@@ -5,15 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Settings, Save, Eye, RefreshCw, Code, Copy, Check, Globe } from 'lucide-react';
+import { Settings, Save, Eye, RefreshCw } from 'lucide-react';
 import type { TextureCyclingSettings, ViewerModelRow } from '@/lib/types/viewer';
 
 interface ViewerSettingsDialogProps {
   viewerId: string;
   currentSettings?: TextureCyclingSettings;
-  widgetEnabled?: boolean;
-  storageMode?: 'server' | 'local' | 'hybrid';
-  enableArucoDetection?: boolean;
   defaultModelId?: string;
   rotationSpeed?: number;
   backgroundColor?: string;
@@ -24,11 +21,6 @@ interface ViewerSettingsDialogProps {
   onSave?: () => void;
   currentPin?: string | null;
   onGeneratePin?: () => Promise<void>;
-  embedToken?: string;
-  onGenerateEmbed?: () => Promise<void>;
-  embedCode?: string;
-  surveyEnabled?: boolean;
-  surveyLanguage?: string;
   certificateBottomImageUrl?: string;
   showLogoInViewer?: boolean;
   classroomEnabled?: boolean;
@@ -37,9 +29,6 @@ interface ViewerSettingsDialogProps {
 export function ViewerSettingsDialog({
   viewerId,
   currentSettings,
-  widgetEnabled: initialWidgetEnabled,
-  storageMode: initialStorageMode,
-  enableArucoDetection: initialEnableArucoDetection,
   defaultModelId: initialDefaultModelId,
   rotationSpeed: initialRotationSpeed,
   backgroundColor: initialBackgroundColor,
@@ -50,11 +39,6 @@ export function ViewerSettingsDialog({
   onSave,
   currentPin,
   onGeneratePin,
-  embedToken,
-  onGenerateEmbed,
-  embedCode,
-  surveyEnabled: initialSurveyEnabled,
-  surveyLanguage: initialSurveyLanguage,
   certificateBottomImageUrl: initialCertificateBottomImageUrl,
   showLogoInViewer: initialShowLogoInViewer,
   classroomEnabled: initialClassroomEnabled = false
@@ -67,10 +51,6 @@ export function ViewerSettingsDialog({
   const [priorityRepeatCount, setPriorityRepeatCount] = useState(currentSettings?.priorityRepeatCount ?? 6);
   const [standardDisplayDuration, setStandardDisplayDuration] = useState(currentSettings?.standardDisplayDuration ?? 5);
   
-  // Survey Settings
-  const [surveyEnabled, setSurveyEnabled] = useState(initialSurveyEnabled ?? true);
-  const [surveyLanguage, setSurveyLanguage] = useState(initialSurveyLanguage || 'en');
-  
   // Certificate Settings
   const [certificateBottomImageUrl, setCertificateBottomImageUrl] = useState(initialCertificateBottomImageUrl || '');
   
@@ -82,12 +62,7 @@ export function ViewerSettingsDialog({
   const [ambientLightIntensity, setAmbientLightIntensity] = useState(initialAmbientLightIntensity ?? 0.6);
   const [directionalLightIntensity, setDirectionalLightIntensity] = useState(initialDirectionalLightIntensity ?? 0.8);
   
-  // Widget Embedding Settings
-  const [widgetEnabled, setWidgetEnabled] = useState(initialWidgetEnabled ?? false);
-  const [storageMode, setStorageMode] = useState<'server' | 'local' | 'hybrid'>(initialStorageMode ?? 'hybrid');
-  const [enableArucoDetection, setEnableArucoDetection] = useState(initialEnableArucoDetection ?? false);
   const [defaultModelId, setDefaultModelId] = useState<string>(initialDefaultModelId || (models[0]?.id ?? ''));
-  const [copiedWidgetCode, setCopiedWidgetCode] = useState(false);
 
   // Classroom Settings
   const [classroomEnabled, setClassroomEnabled] = useState(initialClassroomEnabled);
@@ -96,12 +71,6 @@ export function ViewerSettingsDialog({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [showPin, setShowPin] = useState(false);
-  const [copiedEmbed, setCopiedEmbed] = useState(false);
-
-  // Generate widget embed code
-  const widgetBaseUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const widgetCode = `<div data-claypixels-viewer="${viewerId}" style="width:100%;height:500px;"></div>
-<script src="${widgetBaseUrl}/widget/widget.js"></script>`;
 
   const handleSave = async () => {
     setSaving(true);
@@ -129,12 +98,7 @@ export function ViewerSettingsDialog({
           showModelName,
           ambientLightIntensity,
           directionalLightIntensity,
-          widgetEnabled,
-          storageMode,
-          enableArucoDetection,
           defaultModelId,
-          surveyEnabled,
-          surveyLanguage,
           certificateBottomImageUrl,
           showLogoInViewer,
           classroomEnabled
@@ -257,47 +221,6 @@ export function ViewerSettingsDialog({
                     then the display will cycle through all textures from all models.
                   </p>
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Survey Settings Section */}
-          <div className="space-y-4 p-4 border rounded-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-sm">Survey Settings</h3>
-                <p className="text-xs text-gray-500">Collect feedback from users after upload</p>
-              </div>
-              <div className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  id="surveyEnabled"
-                  checked={surveyEnabled}
-                  onChange={(e) => setSurveyEnabled(e.target.checked)}
-                  className="rounded"
-                />
-                <Label htmlFor="surveyEnabled" className="font-normal cursor-pointer text-sm">
-                  Enable Survey
-                </Label>
-              </div>
-            </div>
-
-            {surveyEnabled && (
-              <div className="space-y-2 pt-1">
-                <Label htmlFor="surveyLanguage" className="text-xs">Survey Language</Label>
-                <select
-                  id="surveyLanguage"
-                  value={surveyLanguage}
-                  onChange={(e) => setSurveyLanguage(e.target.value)}
-                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="en">🇬🇧 English</option>
-                  <option value="lv">🇱🇻 Latvian</option>
-                  <option value="de">🇩🇪 German</option>
-                  <option value="ru">🇷🇺 Russian</option>
-                  <option value="lt">🇱🇹 Lithuanian</option>
-                  <option value="et">🇪🇪 Estonian</option>
-                </select>
               </div>
             )}
           </div>
@@ -505,202 +428,29 @@ export function ViewerSettingsDialog({
             </div>
           </div>
 
-          {/* Embed Code Section */}
-          {onGenerateEmbed && (
-            <div className="space-y-3 p-4 border rounded-lg">
-              <h3 className="font-semibold text-sm">Embed Code</h3>
-              <p className="text-xs text-gray-500">Generate code to embed viewer on any website</p>
-              
-              {!embedToken ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onGenerateEmbed}
-                  className="w-full"
-                >
-                  <Code className="h-3 w-3 mr-2" />
-                  Generate Embed Code
-                </Button>
-              ) : embedCode ? (
-                <div className="space-y-2">
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
-                    <code className="text-xs bg-white p-2 rounded block overflow-x-auto break-all">
-                      {embedCode}
-                    </code>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(embedCode);
-                      setCopiedEmbed(true);
-                      setTimeout(() => setCopiedEmbed(false), 2000);
-                    }}
-                    className="w-full"
-                  >
-                    {copiedEmbed ? (
-                      <>
-                        <Check className="h-3 w-3 mr-2" />
-                        Copied!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3 mr-2" />
-                        Copy Embed Code
-                      </>
-                    )}
-                  </Button>
-                </div>
-              ) : null}
+          {/* Default model, shown until the first drawing arrives */}
+          {models.length > 0 && (
+            <div className="space-y-2 p-3 bg-orange-50 border border-orange-200 rounded-md">
+              <Label htmlFor="defaultModelId" className="text-xs font-medium">
+                🎯 Default Model (when no textures uploaded)
+              </Label>
+              <select
+                id="defaultModelId"
+                value={defaultModelId}
+                onChange={(e) => setDefaultModelId(e.target.value)}
+                className="w-full h-9 px-3 text-sm border rounded-md bg-white"
+              >
+                {models.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-600">
+                This model will be shown by default until a texture is uploaded. Once textures are uploaded, only models with textures will be displayed.
+              </p>
             </div>
           )}
-
-          {/* Widget Embedding Section */}
-          <div className="space-y-3 p-4 border rounded-lg border-purple-200 bg-purple-50/30">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Globe className="h-4 w-4 text-purple-600" />
-                <h3 className="font-semibold text-sm">Widget Embedding</h3>
-              </div>
-              <div className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  id="widgetEnabled"
-                  checked={widgetEnabled}
-                  onChange={(e) => setWidgetEnabled(e.target.checked)}
-                  className="rounded"
-                />
-                <Label htmlFor="widgetEnabled" className="font-normal cursor-pointer text-sm">
-                  Enabled
-                </Label>
-              </div>
-            </div>
-            
-            <p className="text-xs text-gray-500">
-              Allow customers to embed a 3D viewer with upload capability on their own websites
-            </p>
-
-            {/* Default Model Selection - Always visible when models exist */}
-            {models.length > 0 && (
-              <div className="space-y-2 p-3 bg-orange-50 border border-orange-200 rounded-md">
-                <Label htmlFor="defaultModelId" className="text-xs font-medium">
-                  🎯 Default Model (when no textures uploaded)
-                </Label>
-                <select
-                  id="defaultModelId"
-                  value={defaultModelId}
-                  onChange={(e) => setDefaultModelId(e.target.value)}
-                  className="w-full h-9 px-3 text-sm border rounded-md bg-white"
-                >
-                  {models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-gray-600">
-                  This model will be shown by default until a texture is uploaded. Once textures are uploaded, only models with textures will be displayed.
-                </p>
-              </div>
-            )}
-
-            {widgetEnabled && (
-              <div className="space-y-4 pt-2">
-                <div className="space-y-2">
-                  <Label htmlFor="storageMode" className="text-xs font-medium">
-                    Texture Storage Mode
-                  </Label>
-                  <select
-                    id="storageMode"
-                    value={storageMode}
-                    onChange={(e) => setStorageMode(e.target.value as 'server' | 'local' | 'hybrid')}
-                    className="w-full h-9 px-3 text-sm border rounded-md bg-white"
-                  >
-                    <option value="hybrid">Hybrid (Local display + Cloud backup)</option>
-                    <option value="local">Local Only (Browser storage only)</option>
-                    <option value="server">Server Only (All textures to cloud)</option>
-                  </select>
-                  <p className="text-xs text-gray-500">
-                    {storageMode === 'hybrid' && 'Processed textures display locally, originals saved to cloud'}
-                    {storageMode === 'local' && 'All processing and storage happens in the browser'}
-                    {storageMode === 'server' && 'All textures are uploaded and stored on the server'}
-                  </p>
-                </div>
-
-                <div className="space-y-2 p-3 bg-blue-50 border border-blue-200 rounded-md">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <Label htmlFor="enableArucoDetection" className="text-xs font-medium cursor-pointer">
-                        Smart ArUco Detection
-                      </Label>
-                      <p className="text-xs text-gray-600 mt-1">
-                        Auto-detect which 3D model based on unique marker IDs. Hides model selector.
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      id="enableArucoDetection"
-                      checked={enableArucoDetection}
-                      onChange={(e) => setEnableArucoDetection(e.target.checked)}
-                      className="rounded ml-3 flex-shrink-0"
-                    />
-                  </div>
-                  {enableArucoDetection ? (
-                    <div className="bg-green-50 border border-green-200 rounded p-2 mt-2">
-                      <p className="text-xs text-green-800">
-                        ✓ <strong>Smart Mode:</strong> Widget auto-detects model from markers, no manual selection needed
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="bg-gray-50 border border-gray-200 rounded p-2 mt-2">
-                      <p className="text-xs text-gray-700">
-                        <strong>Standard Mode:</strong> ArUco corrects perspective, user selects model manually
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="text-xs font-medium">Widget Embed Code</Label>
-                  <div className="p-3 bg-white border border-gray-200 rounded-md">
-                    <code className="text-xs block overflow-x-auto break-all whitespace-pre-wrap font-mono text-purple-700">
-                      {widgetCode}
-                    </code>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(widgetCode);
-                      setCopiedWidgetCode(true);
-                      setTimeout(() => setCopiedWidgetCode(false), 2000);
-                    }}
-                    className="w-full"
-                  >
-                    {copiedWidgetCode ? (
-                      <>
-                        <Check className="h-3 w-3 mr-2" />
-                        Copied!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3 mr-2" />
-                        Copy Widget Code
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                <div className="bg-purple-100 border border-purple-200 rounded-md p-3">
-                  <p className="text-xs text-purple-900">
-                    <strong>How it works:</strong> Customers paste this code on their website. 
-                    Visitors can upload photos that get processed client-side using ArUco markers{enableArucoDetection ? ' and automatically detect which model the texture belongs to' : ', then select the model manually'}. 
-                    Processed textures are stored in the visitor's browser while originals are backed up to your cloud storage.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
 
           {/* Classroom Viewers Section */}
           <div className="space-y-4 p-4 border rounded-lg">
@@ -748,7 +498,7 @@ export function ViewerSettingsDialog({
             <div className="text-xs space-y-2 text-gray-600">
               <div className="flex items-start gap-2">
                 <span className="text-green-600">✓</span>
-                <span>Author information displayed on bottom-left corner (name and age)</span>
+                <span>Drawing number displayed on bottom-left corner</span>
               </div>
               <div className="flex items-start gap-2">
                 <span className="text-green-600">✓</span>

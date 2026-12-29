@@ -201,7 +201,6 @@ export interface WorksheetLayout {
 
 export interface ViewerConfig {
   id: string;
-  userId: string;
   name: string;
   pin: string; // hashed PIN
   shortCode?: string; // Short code for simplified URLs (e.g., /v/abc123)
@@ -228,16 +227,8 @@ export interface ViewerSettings {
   directionalLightIntensity?: number; // Directional light intensity (default: 0.8)
   // Logo settings
   showLogoInViewer?: boolean; // Show logo in viewer display (default: true). Logo always shown on certificates.
-  // Widget settings
-  widgetEnabled?: boolean; // Enable widget embedding (default: false)
-  storageMode?: 'server' | 'local' | 'hybrid'; // Where to store processed textures (default: 'hybrid')
-  enableArucoDetection?: boolean; // Enable smart ArUco mode: auto-detect model from markers, hide model selector (default: false, uses standard mode with manual selection)
   defaultModelId?: string; // Default model to show when no textures are uploaded (default: first model)
-  surveyEnabled?: boolean; // Enable survey after texture upload
-  surveyLanguage?: string; // Language for survey UI (en, lv, de, ru, lt, et) (default: 'en')
   certificateBottomImageUrl?: string; // Custom image URL to display below certificate (default: /pm-story.svg)
-  research_purpose?: string; // English base text describing how survey data will be used in research
-  research_purpose_translations?: Partial<Record<string, string>>; // Multilanguage research purpose (en, lv, de, ru, lt, et)
   classroomEnabled?: boolean; // Allow teachers to register classroom viewers via /klase (default: false)
   worksheetLayout?: WorksheetLayout; // Custom worksheet layout for all models in this viewer
 }
@@ -278,10 +269,9 @@ export interface DisplayModeSettings {
   };
 }
 
-// Database types for Supabase
+// Database rows
 export interface ViewerRow {
   id: string;
-  user_id: string;
   name: string;
   pin_hash: string;
   short_code?: string;
@@ -311,7 +301,8 @@ export interface ViewerModelRow {
 export interface ModelTextureRow {
   id: string;
   model_id: string;
-  original_photo_url: string;
+  /** Only filled in for signed-in staff: original photos are private. */
+  original_photo_url: string | null;
   corrected_texture_url: string;
   uploaded_at: string;
   processed_at: string;
@@ -344,31 +335,6 @@ export interface QRCodeData {
   modelId: string;
 }
 
-export interface ViewerSession {
-  viewerId: string;
-  userId: string;
-  ip: string;
-  expiresAt: number;
-  createdAt: number;
-}
-
-export interface ViewerAttempt {
-  count: number;
-  lockedUntil: number | null;
-  lastAttempt: number;
-}
-
-// Redis key builders
-export const ViewerKeys = {
-  config: (viewerId: string) => `viewer:${viewerId}:config`,
-  userViewers: (userId: string) => `user:${userId}:viewers`,
-  session: (token: string) => `viewer:session:${token}`,
-  embedToken: (token: string) => `viewer:embed:${token}`,
-  viewerEmbedTokens: (viewerId: string) => `viewer:${viewerId}:embed_tokens`,
-  attempts: (viewerId: string, ip: string) => `viewer:${viewerId}:attempts:${ip}`,
-  lock: (viewerId: string, ip: string) => `viewer:${viewerId}:lock:${ip}`,
-} as const;
-
 // Helper to generate viewer ID
 export function generateViewerId(): string {
   return `viewer_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -382,19 +348,4 @@ export function generateModelId(): string {
 // Helper to generate texture ID
 export function generateTextureId(): string {
   return `texture_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-}
-
-// Helper to generate 6-digit PIN
-export function generatePin(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
-// Helper to generate secure session token
-export function generateSessionToken(): string {
-  return `vst_${Date.now()}_${Math.random().toString(36).substr(2, 16)}`;
-}
-
-// Helper to generate secure embed token (long-lived, for iframe URLs)
-export function generateEmbedToken(): string {
-  return `vembed_${Date.now()}_${Math.random().toString(36).substr(2, 24)}_${Math.random().toString(36).substr(2, 24)}`;
 }

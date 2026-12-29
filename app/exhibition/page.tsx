@@ -63,7 +63,7 @@ async function loadExhibitionConfig(token: string): Promise<FetchState> {
 /**
  * Fullscreen, chrome-free "Exhibition Grid" show display.
  * Auth: possession of the `token` query param is the only credential needed
- * (no Supabase login) — see /api/exhibition/[token] and lib/exhibition.ts.
+ * (no staff login) — see /api/exhibition/[token] and lib/exhibition.ts.
  *
  * Offline: everything the show can display is saved in the browser while
  * online (see components/exhibition/offline-sync.tsx), so it keeps running —

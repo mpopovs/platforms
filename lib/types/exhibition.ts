@@ -383,7 +383,6 @@ export function advanceWaterfallProgress(progress: number, speed: number, deltaS
 
 export interface ExhibitionConfig {
   id: string;
-  userId: string;
   name: string;
   layout: GridLayout;
   cells: ExhibitionCellConfig[];
@@ -404,10 +403,9 @@ export interface ExhibitionConfig {
   updatedAt: number;
 }
 
-/** DB row shape (snake_case columns + jsonb config blob). */
+/** DB row shape (snake_case columns, with `config` already parsed from JSON). */
 export interface ExhibitionConfigRow {
   id: string;
-  user_id: string;
   name: string;
   config: {
     layout: GridLayout;

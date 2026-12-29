@@ -62,7 +62,7 @@ export const TEXTURE_CACHE_TOUCH_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 7 day
 // Corrected textures are stored at 2048x2048. Decoding that and uploading it to
 // the GPU on every texture switch is what made Tizen TVs stutter, and caching
 // 1000+ of them filled the TV's storage. The carousel requests a resized copy
-// through Supabase's image transformation endpoint instead (see
+// through the app's own resizing file route instead (see
 // getStorageThumbnailUrl) — on a 3D model filling a 1080p screen 1024px looks
 // the same.
 export const TV_TEXTURE_MAX_DIM = 1024;

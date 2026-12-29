@@ -115,7 +115,7 @@ interface Model {
 interface Viewer {
   id: string;
   name: string;
-  settings: Record<string, unknown>;
+  settings: { worksheetLayout?: WorksheetLayout };
 }
 
 interface DragState {
@@ -182,7 +182,7 @@ const INSTR_DEFAULTS: Record<string, Record<string, string>> = {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; models: Model[] }) {
-  const existing = viewer.settings?.worksheetLayout as WorksheetLayout | undefined;
+  const existing = viewer.settings.worksheetLayout;
   const [layout, setLayout] = useState<WorksheetLayout>(existing ?? createDefaultLayout());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [currentLang, setCurrentLang] = useState(layout.defaultLang);

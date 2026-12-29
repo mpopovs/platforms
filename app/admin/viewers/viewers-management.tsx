@@ -14,8 +14,7 @@ import {
   createViewerAction,
   deleteViewerAction,
 } from '@/app/actions';
-import { rootDomain, protocol } from '@/lib/utils';
-import { getStorageThumbnailUrl } from '@/lib/storage';
+import { getStorageThumbnailUrl } from '@/lib/file-urls';
 import type { ViewerModelWithTexture } from '@/lib/types/viewer';
 import type { TextureCyclingSettings } from '@/lib/types/viewer';
 
@@ -459,7 +458,7 @@ function ViewerRowDelete({ viewerId, onDelete }: { viewerId: string; onDelete: (
   );
 }
 
-export function ViewersManagement({ initialViewers }: { initialViewers: any[] }) {
+export function ViewersManagement({ initialViewers, baseUrl }: { initialViewers: any[]; baseUrl: string }) {
   const [viewers, setViewers] = useState(initialViewers);
   const [texturesViewer, setTexturesViewer] = useState<any | null>(null);
   const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(new Set());
@@ -552,8 +551,8 @@ export function ViewersManagement({ initialViewers }: { initialViewers: any[] })
                 const models: ViewerModelWithTexture[] = viewer.models || [];
                 const texturedCount = models.filter((m: ViewerModelWithTexture) => m.latest_texture).length;
                 const viewerUrl = viewer.shortCode
-                  ? `${protocol}://${rootDomain}/v/${viewer.shortCode}`
-                  : `${protocol}://${rootDomain}/viewer/${viewer.id}`;
+                  ? `${baseUrl}/v/${viewer.shortCode}`
+                  : `${baseUrl}/viewer/${viewer.id}`;
 
                 return (
                   <tr

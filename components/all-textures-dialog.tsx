@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Trash2, Loader2, MoveRight, RefreshCw } from 'lucide-react';
-import { getStorageThumbnailUrl } from '@/lib/storage';
+import { getStorageThumbnailUrl } from '@/lib/file-urls';
 
 interface Texture {
   id: string;

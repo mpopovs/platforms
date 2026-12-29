@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { NavBarSupabase } from '@/components/navbar-supabase';
+import { NavBar } from '@/components/navbar';
 
 export const metadata = {
   title: 'Credits & Open Source Licenses',
@@ -12,7 +12,7 @@ export default function CreditsPage() {
 
   return (
     <>
-      <NavBarSupabase />
+      <NavBar />
       <div className="flex min-h-screen flex-col bg-gradient-to-b from-blue-50 to-white">
         <main className="flex flex-1 flex-col items-center p-4 pt-24 pb-16">
           <div className="w-full max-w-3xl space-y-6">

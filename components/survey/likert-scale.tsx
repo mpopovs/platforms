@@ -1,12 +1,10 @@
 'use client';
 
-import { SurveyTranslations } from './locales';
-
 interface LikertScaleProps {
   value: number | null;
   onChange: (value: number) => void;
   disabled?: boolean;
-  translations?: Pick<SurveyTranslations, 'stronglyDisagree' | 'disagree' | 'neutral' | 'agree' | 'stronglyAgree'>;
+  translations?: Record<'stronglyDisagree' | 'disagree' | 'neutral' | 'agree' | 'stronglyAgree', string>;
 }
 
 const OPTION_VALUES = [1, 2, 3, 4, 5];

@@ -3,21 +3,21 @@
 import { useState, useEffect, use, useCallback } from 'react';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Copy, ArrowLeft, Trash2, QrCode, Download, Map as MapIcon, FileImage, Palette, Upload, Plus, FileText, BarChart3, Edit, Check, Code, LayoutTemplate, Images, Loader2, RefreshCw as RefreshCwIcon } from 'lucide-react';
+import { Eye, Copy, ArrowLeft, Trash2, QrCode, Download, Map as MapIcon, FileImage, Palette, Upload, BarChart3, Edit, Check, Code, LayoutTemplate, Images, Loader2, RefreshCw as RefreshCwIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   deleteViewerAction,
   updateViewerAction,
   generateNewPinAction,
-  generateEmbedTokenAction,
   getViewerModelsWithTexturesAction,
   upload3DModelAction,
   delete3DModelAction,
   updateModelNameAction,
   updateModelFileAction
 } from '@/app/actions';
-import { getStorageThumbnailUrl } from '@/lib/storage';
+import { generateArucoMarkerSVG } from '@/lib/aruco-markers';
+import { getStorageThumbnailUrl } from '@/lib/file-urls';
 import type { ViewerModelWithTexture } from '@/lib/types/viewer';
 import { ViewerSettingsDialog } from '@/components/viewer-settings-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -43,12 +43,7 @@ type Viewer = {
     showLogoInViewer?: boolean;
     ambientLightIntensity?: number;
     directionalLightIntensity?: number;
-    widgetEnabled?: boolean;
-    storageMode?: 'server' | 'local' | 'hybrid';
-    enableArucoDetection?: boolean;
     defaultModelId?: string;
-    surveyEnabled?: boolean;
-    surveyLanguage?: string;
     certificateBottomImageUrl?: string;
     classroomEnabled?: boolean;
   };
@@ -59,7 +54,6 @@ type ModelManagementProps = {
   viewerId: string;
   viewerShortCode: string | null;
   viewerName: string;
-  widgetEnabled: boolean;
   initialModels: ViewerModelWithTexture[];
   /** When this is a classroom (child) viewer, pass its ID to highlight classroom textures */
   classroomViewerId?: string | null;
@@ -69,13 +63,6 @@ type PinState = {
   success?: boolean;
   error?: string;
   pin?: string;
-  message?: string;
-};
-
-type EmbedTokenState = {
-  success?: boolean;
-  error?: string;
-  embedToken?: string;
   message?: string;
 };
 
@@ -317,7 +304,7 @@ function UploadModelDialog({
   );
 }
 
-function ModelManagement({ viewerId, viewerShortCode, viewerName, widgetEnabled, initialModels, classroomViewerId }: ModelManagementProps) {
+function ModelManagement({ viewerId, viewerShortCode, viewerName, initialModels, classroomViewerId }: ModelManagementProps) {
   const [models, setModels] = useState<ViewerModelWithTexture[]>(initialModels);
 
   const refreshModels = useCallback(async () => {
@@ -363,7 +350,6 @@ function ModelManagement({ viewerId, viewerShortCode, viewerName, widgetEnabled,
                   model={model}
                   viewerId={viewerId}
                   viewerName={viewerName}
-                  widgetEnabled={widgetEnabled}
                   models={models}
                   onDelete={refreshModels}
                   classroomViewerId={classroomViewerId}
@@ -377,12 +363,15 @@ function ModelManagement({ viewerId, viewerShortCode, viewerName, widgetEnabled,
   );
 }
 
+function escapeXml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function ModelRow({
   index,
   model,
   viewerId,
   viewerName,
-  widgetEnabled,
   models,
   onDelete,
   classroomViewerId
@@ -391,7 +380,6 @@ function ModelRow({
   model: ViewerModelWithTexture;
   viewerId: string;
   viewerName: string;
-  widgetEnabled: boolean;
   models: ViewerModelWithTexture[];
   onDelete: () => void;
   classroomViewerId?: string | null;
@@ -406,63 +394,8 @@ function ModelRow({
   const [generatedTemplate, setGeneratedTemplate] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // ArUco marker dictionary (subset for client-side generation)
-  // Values from official OpenCV ARUCO_6X6_1000 / DICT_6X6_1000 dictionary
-  const ARUCO_DICT: { [key: number]: number[] } = {
-    0: [30, 61, 216, 42, 6], 1: [14, 251, 163, 137, 1], 2: [21, 144, 126, 172, 13], 3: [201, 27, 48, 105, 14],
-    4: [214, 7, 214, 225, 5], 5: [216, 232, 224, 230, 8], 6: [66, 104, 180, 31, 5], 7: [136, 165, 15, 41, 10],
-    8: [48, 125, 82, 79, 13], 9: [60, 47, 52, 179, 12], 10: [69, 223, 199, 78, 3], 11: [72, 216, 91, 37, 7],
-    12: [113, 5, 88, 252, 6], 13: [134, 220, 250, 208, 7], 14: [141, 114, 169, 63, 6], 15: [162, 184, 157, 205, 14],
-    16: [9, 253, 30, 156, 4], 17: [21, 77, 189, 24, 15], 18: [48, 10, 49, 14, 2], 19: [72, 7, 239, 175, 13],
-    20: [86, 223, 17, 219, 6], 21: [102, 136, 50, 116, 12], 22: [118, 232, 203, 120, 1], 23: [154, 83, 217, 207, 3],
-    24: [169, 203, 132, 2, 4], 25: [198, 117, 73, 73, 0], 26: [193, 210, 136, 148, 1], 27: [231, 72, 8, 82, 11],
-    28: [234, 47, 202, 132, 8], 29: [233, 99, 183, 123, 1], 30: [250, 54, 101, 42, 15], 31: [6, 91, 255, 123, 13],
-    32: [5, 65, 215, 45, 6], 33: [12, 247, 36, 106, 2], 34: [19, 56, 163, 158, 11], 35: [21, 168, 147, 231, 4],
-    36: [58, 65, 126, 233, 14], 37: [79, 17, 226, 108, 0], 38: [83, 13, 182, 210, 0], 39: [88, 155, 250, 227, 4],
-    40: [100, 9, 232, 160, 11], 41: [96, 83, 122, 137, 1], 42: [97, 89, 6, 155, 10], 43: [107, 255, 120, 215, 11],
-    44: [112, 173, 150, 164, 15], 45: [117, 132, 111, 113, 10], 46: [122, 149, 25, 47, 12], 47: [134, 9, 118, 10, 10],
-    48: [138, 45, 68, 195, 15], 49: [147, 235, 120, 177, 4], 50: [152, 141, 168, 77, 4], 51: [158, 222, 43, 60, 8],
-    52: [165, 41, 224, 123, 8], 53: [181, 147, 184, 85, 15], 54: [183, 248, 228, 38, 15], 55: [188, 32, 82, 37, 14],
-    56: [192, 68, 135, 118, 5], 57: [196, 195, 36, 37, 9], 58: [197, 169, 27, 216, 13], 59: [206, 115, 230, 178, 12],
-    60: [205, 12, 166, 39, 2], 61: [201, 67, 93, 68, 13], 62: [207, 190, 128, 243, 4], 63: [229, 125, 21, 135, 7],
-    64: [239, 198, 133, 142, 9], 65: [247, 126, 243, 119, 2], 66: [44, 228, 63, 37, 4], 67: [43, 220, 255, 75, 3],
-    68: [55, 199, 221, 189, 10], 69: [161, 162, 84, 224, 15], 70: [169, 130, 193, 187, 5], 71: [216, 27, 73, 176, 8],
-    72: [3, 88, 41, 248, 6], 73: [7, 196, 9, 95, 12], 74: [15, 226, 102, 23, 11], 75: [20, 72, 54, 68, 1],
-    76: [16, 173, 95, 251, 7], 77: [18, 130, 149, 83, 15], 78: [22, 225, 49, 132, 12], 79: [24, 122, 73, 107, 0],
-    80: [26, 232, 134, 17, 2], 81: [25, 19, 174, 10, 1], 82: [27, 103, 181, 161, 7], 83: [37, 220, 149, 240, 11],
-    84: [40, 137, 97, 247, 6], 85: [51, 84, 20, 106, 10], 86: [49, 193, 108, 31, 7], 87: [51, 203, 24, 198, 6],
-    88: [62, 207, 228, 144, 15], 89: [70, 69, 24, 163, 15], 90: [68, 186, 112, 182, 7], 91: [65, 156, 98, 62, 8],
-    92: [72, 209, 145, 74, 1], 93: [84, 244, 153, 246, 13], 94: [87, 90, 156, 129, 3], 95: [85, 131, 85, 178, 12],
-    96: [87, 183, 118, 16, 15], 97: [92, 52, 54, 254, 4], 98: [92, 72, 252, 119, 14], 99: [94, 110, 239, 64, 2]
-  };
-
-  const generateArucoMarker = (markerId: number, size: number): string => {
-    const bytes = ARUCO_DICT[markerId];
-    if (!bytes) return `<rect width="${size}" height="${size}" fill="black"/>`;
-    const width = 6, height = 6;
-    const bits: number[] = [];
-    for (const byte of bytes) {
-      const start = 36 - bits.length;
-      for (let i = Math.min(7, start - 1); i >= 0; i--) {
-        bits.push((byte >> i) & 1);
-      }
-    }
-    const cellSize = size / 8;
-    let svg = `<rect width="${size}" height="${size}" fill="black"/>`;
-    for (let i = 0; i < height; i++) {
-      for (let j = 0; j < width; j++) {
-        if (bits[i * height + j]) {
-          svg += `<rect x="${(j + 1) * cellSize}" y="${(i + 1) * cellSize}" width="${cellSize}" height="${cellSize}" fill="white"/>`;
-        }
-      }
-    }
-    return svg;
-  };
-
   const generateSVGTemplate = () => {
-    const markerIdBase = widgetEnabled
-      ? (model.marker_id_base ?? (model.order_index * 4))
-      : 0;
+    const markerIdBase = model.marker_id_base ?? model.order_index * 4;
     const templateWidth = 800, templateHeight = 600, markerSize = 50, textureAreaSize = 500;
     const textureAreaX = (templateWidth - textureAreaSize) / 2, textureAreaY = 70;
     let uvContent = '';
@@ -476,14 +409,14 @@ function ModelRow({
     const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${templateWidth}" height="${templateHeight}" viewBox="0 0 ${templateWidth} ${templateHeight}">
   <rect width="100%" height="100%" fill="white"/>
-  <text x="${templateWidth / 2}" y="30" text-anchor="middle" font-family="Arial" font-size="18" font-weight="bold">${model.name}</text>
-  <text x="${templateWidth / 2}" y="50" text-anchor="middle" font-family="Arial" font-size="12" fill="#666">${viewerName}</text>
+  <text x="${templateWidth / 2}" y="30" text-anchor="middle" font-family="Arial" font-size="18" font-weight="bold">${escapeXml(model.name)}</text>
+  <text x="${templateWidth / 2}" y="50" text-anchor="middle" font-family="Arial" font-size="12" fill="#666">${escapeXml(viewerName)}</text>
   <rect x="${textureAreaX}" y="${textureAreaY}" width="${textureAreaSize}" height="${textureAreaSize}" fill="#fafafa" stroke="#ddd" stroke-width="1"/>
   ${uvContent}
-  <g transform="translate(${textureAreaX}, ${textureAreaY})">${generateArucoMarker(markerIdBase, markerSize)}</g>
-  <g transform="translate(${textureAreaX + textureAreaSize - markerSize}, ${textureAreaY})">${generateArucoMarker(markerIdBase + 1, markerSize)}</g>
-  <g transform="translate(${textureAreaX + textureAreaSize - markerSize}, ${textureAreaY + textureAreaSize - markerSize})">${generateArucoMarker(markerIdBase + 2, markerSize)}</g>
-  <g transform="translate(${textureAreaX}, ${textureAreaY + textureAreaSize - markerSize})">${generateArucoMarker(markerIdBase + 3, markerSize)}</g>
+  <g transform="translate(${textureAreaX}, ${textureAreaY})">${generateArucoMarkerSVG(markerIdBase, markerSize)}</g>
+  <g transform="translate(${textureAreaX + textureAreaSize - markerSize}, ${textureAreaY})">${generateArucoMarkerSVG(markerIdBase + 1, markerSize)}</g>
+  <g transform="translate(${textureAreaX + textureAreaSize - markerSize}, ${textureAreaY + textureAreaSize - markerSize})">${generateArucoMarkerSVG(markerIdBase + 2, markerSize)}</g>
+  <g transform="translate(${textureAreaX}, ${textureAreaY + textureAreaSize - markerSize})">${generateArucoMarkerSVG(markerIdBase + 3, markerSize)}</g>
   <text x="${templateWidth / 2}" y="${textureAreaY + textureAreaSize + 30}" text-anchor="middle" font-family="Arial" font-size="10" fill="#888">Color or paint the texture area. Keep all 4 corner markers visible when photographing.</text>
 </svg>`;
     setGeneratedTemplate(svg);
@@ -681,7 +614,7 @@ function ModelRow({
             )}
             <div className="space-y-2">
               <Label htmlFor="uvMapFile">Upload New UV Map</Label>
-              <Input id="uvMapFile" type="file" accept="image/*,.svg"
+              <Input id="uvMapFile" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,.gif"
                 onChange={async (e) => {
                   const file = e.target.files?.[0]; if (!file) return;
                   setUploadingUVMap(true);
@@ -1006,7 +939,6 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
   const [deleteState, deleteAction, isDeleting] = useActionState<any, FormData>(deleteViewerAction, {});
   const [updateState, updateAction, isUpdating] = useActionState<any, FormData>(updateViewerAction, {});
   const [pinState, pinAction] = useActionState<PinState, FormData>(generateNewPinAction, {});
-  const [embedTokenState, embedTokenAction] = useActionState<EmbedTokenState, FormData>(generateEmbedTokenAction, {});
 
   // Fetch viewer data
   useEffect(() => {
@@ -1080,9 +1012,6 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
   const viewerUrl = typeof window !== 'undefined' 
     ? `${window.location.origin}/v/${viewer.short_code || viewer.id}`
     : `/v/${viewer.short_code || viewer.id}`;
-  const embedCode = embedTokenState.embedToken && typeof window !== 'undefined'
-    ? `<iframe src="${window.location.origin}/v/${viewer.short_code || viewer.id}?embed=${embedTokenState.embedToken}" width="800" height="600" frameborder="0"></iframe>`
-    : '';
 
   return (
     <div className="container mx-auto p-6 space-y-4">
@@ -1101,16 +1030,13 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
           {viewer.short_code || viewer.id.slice(0, 8)}
         </span>
         <div className="ml-auto flex flex-wrap gap-1.5">
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/admin/surveys/questions?viewerId=${viewer.id}`}>
-              <FileText className="h-3.5 w-3.5 mr-1.5" />Configure Survey
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/admin/surveys/results?viewerId=${viewer.id}`}>
-              <BarChart3 className="h-3.5 w-3.5 mr-1.5" />Results
-            </Link>
-          </Button>
+          {!viewer.parent_viewer_id && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/admin/teacher-survey?viewerId=${viewer.id}`}>
+                <BarChart3 className="h-3.5 w-3.5 mr-1.5" />Teacher Survey
+              </Link>
+            </Button>
+          )}
           <Button asChild variant="outline" size="sm">
             <Link href={`/admin/viewers/${viewer.id}/worksheet-builder`}>
               <LayoutTemplate className="h-3.5 w-3.5 mr-1.5" />Worksheet Builder
@@ -1206,12 +1132,7 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
               showLogoInViewer={viewer.settings.showLogoInViewer}
               ambientLightIntensity={viewer.settings.ambientLightIntensity}
               directionalLightIntensity={viewer.settings.directionalLightIntensity}
-              widgetEnabled={viewer.settings.widgetEnabled}
-              storageMode={viewer.settings.storageMode}
-              enableArucoDetection={viewer.settings.enableArucoDetection}
               defaultModelId={viewer.settings.defaultModelId}
-              surveyEnabled={viewer.settings.surveyEnabled}
-              surveyLanguage={viewer.settings.surveyLanguage}
               certificateBottomImageUrl={viewer.settings.certificateBottomImageUrl}
               classroomEnabled={viewer.settings.classroomEnabled}
               models={models}
@@ -1222,13 +1143,6 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
                 await generateNewPinAction({}, formData);
                 window.location.reload();
               }}
-              embedToken={embedTokenState.embedToken}
-              onGenerateEmbed={async () => {
-                const formData = new FormData();
-                formData.append('viewerId', viewer.id);
-                await generateEmbedTokenAction({}, formData);
-              }}
-              embedCode={embedCode}
             />
           </div>
         </div>
@@ -1258,7 +1172,6 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
             viewerId={viewer.id}
             viewerShortCode={viewer.short_code}
             viewerName={viewer.name}
-            widgetEnabled={viewer.settings?.widgetEnabled ?? false}
             initialModels={models}
             classroomViewerId={viewer.parent_viewer_id ? viewer.id : null}
           />
@@ -1363,7 +1276,7 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
               <Input
                 id="logoFile"
                 type="file"
-                accept="image/*"
+                accept=".svg,.png,.jpg,.jpeg,.webp,.gif"
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
