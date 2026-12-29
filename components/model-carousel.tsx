@@ -10,6 +10,7 @@ import { ViewerStartupLoader } from './viewer-startup-loader';
 import { preloadTexture } from './model-3d';
 import { deleteCachedTextures, prefetchTextures } from '@/lib/texture-cache';
 import { getStorageThumbnailUrl } from '@/lib/file-urls';
+import { fetchJsonWithOfflineCopy } from '@/lib/exhibition-offline-store';
 import { getIsOnline, subscribeConnectivity } from '@/lib/connectivity-monitor';
 import {
   TEXTURE_CACHE_TOUCH_INTERVAL_MS,
@@ -164,11 +165,10 @@ export function ModelCarousel({
         return;
       }
       try {
-        const response = await fetch(`/api/viewer-models-all-textures/${viewerId}`);
-        if (response.ok) {
-          const data = await response.json();
-          setAllModelsWithTextures(data.models || []);
-        }
+        const data = await fetchJsonWithOfflineCopy<{ models?: ViewerModelWithAllTextures[] }>(
+          `/api/viewer-models-all-textures/${viewerId}`
+        );
+        setAllModelsWithTextures(data.models || []);
       } catch (err) {
         console.error('Error fetching all textures:', err);
       }

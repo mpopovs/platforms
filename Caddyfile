@@ -1,0 +1,8 @@
+# Gets and renews the HTTPS certificate for PUBLIC_URL by itself.
+{$PUBLIC_URL} {
+	encode zstd gzip
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy app:3000
+}

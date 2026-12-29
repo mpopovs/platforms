@@ -21,7 +21,7 @@ mode, and fully additive (it doesn't change either of those).
 6. Give the exhibition a **Name** and click **Save**. A show URL appears:
 
    ```
-   https://claypixels.eu/exhibition?token=<long-random-token>
+   https://<your address>/exhibition?token=<long-random-token>
    ```
 
 7. Open that URL **fullscreen** (press `F` or your browser's fullscreen
@@ -157,18 +157,15 @@ reappears on the next move.
 - Rendering uses **one shared WebGL context** for all cells (via
   `@react-three/drei`'s `View`), not one canvas per model — this avoids
   hitting the browser's WebGL-context limit at higher cell counts.
-- Textures are requested through the self-hosted Supabase image-transform
-  endpoint at a capped resolution (2048px by default) instead of full
+- Textures are requested from `/files` at a capped resolution (2048px by default) instead of full
   resolution, and every model/texture is preloaded into the browser's
   IndexedDB cache before the grid appears.
 - If the frame rate drops below the configured floor (30fps by default),
   the grid automatically steps **one cell at a time** down a texture-
   resolution ladder (2048 → 1024 → 768 → 512px) rather than degrading
   everything at once, and steps cells back up once frame rate recovers.
-- Use `npm run exhibition-stress-test -- --user-id <uuid>` to generate a
-  20-cell exhibition (reusing/repeating your existing models if you have
-  fewer than 20) so you can rehearse on the actual show computer and watch
-  how it behaves under full load before the real event.
+- Rehearse with all cells filled on the actual show computer before the real
+  event. The same model can be used in several cells.
 
 ## For developers
 
@@ -177,6 +174,3 @@ reappears on the next move.
 - Grid renderer: [components/exhibition/](components/exhibition/)
 - Show route: [app/exhibition/page.tsx](app/exhibition/page.tsx)
 - Curation UI: [app/admin/exhibition/](app/admin/exhibition/)
-- DB migration (must be applied manually via the Supabase SQL editor, like
-  the other migrations in this repo):
-  [supabase/migrations/20260709000001_create_exhibition_configs.sql](supabase/migrations/20260709000001_create_exhibition_configs.sql)

@@ -1,11 +1,12 @@
 /**
- * Offline copies of the exhibition show page's API data, so a show keeps
- * running — and can even be reloaded — while the internet connection is down.
+ * Offline copies of the API data that the display pages (exhibition show and
+ * viewers) use, so they keep running — and can even be reloaded — while the
+ * internet connection is down.
  *
  * The 3D model and texture files themselves live in the shared IndexedDB
  * cache in lib/texture-cache.ts; this module only stores the small JSON
- * responses that say what to show: the exhibition config (by access token)
- * and each viewer's models + uploaded textures (by viewer id).
+ * responses that say what to show: the exhibition config (by access token),
+ * and each viewer's models + uploaded textures (by viewer id or address).
  *
  * Every call degrades to a no-op / null if IndexedDB is unavailable (private
  * browsing, storage blocked), so the show still works online without it.
@@ -101,4 +102,33 @@ export async function fetchWithTimeout(url: string, timeoutMs: number, init: Req
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Loads JSON for a viewer display and keeps a copy of it on this device. When
+ * the server can't be reached or fails, returns the last copy; throws if there
+ * is none. When the server refuses (PIN changed, viewer deleted) the copy is
+ * removed, so the display stops showing it offline too.
+ */
+export async function fetchJsonWithOfflineCopy<T>(url: string, timeoutMs = 15_000): Promise<T> {
+  let failure: Error;
+  try {
+    const response = await fetchWithTimeout(url, timeoutMs);
+    if (response.ok) {
+      const data = (await response.json()) as T;
+      saveSnapshot(url, data).catch(() => {});
+      return data;
+    }
+    const body = await response.json().catch(() => ({}));
+    failure = new Error(`${response.status}: ${body.error || 'unknown'}`);
+    if ([401, 403, 404].includes(response.status)) {
+      await deleteSnapshot(url);
+      throw failure;
+    }
+  } catch (err) {
+    failure = err as Error;
+  }
+  const copy = await loadSnapshot<T>(url);
+  if (!copy) throw failure;
+  return copy.data;
 }

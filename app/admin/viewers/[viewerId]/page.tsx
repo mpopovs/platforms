@@ -246,7 +246,7 @@ function UploadModelDialog({
       onSuccess();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.success]);
+  }, [state]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -709,13 +709,13 @@ function EditModelDialog({
     if (nameState.success) {
       onSuccess();
     }
-  }, [nameState.success, onSuccess]);
+  }, [nameState, onSuccess]);
 
   useEffect(() => {
     if (fileState.success) {
       onSuccess();
     }
-  }, [fileState.success, onSuccess]);
+  }, [fileState, onSuccess]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

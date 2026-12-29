@@ -19,6 +19,7 @@
 
 # database and uploaded files
 /data/
+/data-backup/
 
 # production
 /build

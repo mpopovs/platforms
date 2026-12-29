@@ -1,93 +1,99 @@
-# Next.js Multi-Tenant Example
+# Claypixels, museum version
 
-A production-ready example of a multi-tenant application built with Next.js 15, featuring custom subdomains for each tenant.
+Claypixels for one museum. Visitors colour a paper worksheet, photograph it with
+their phone, and see their drawing on a 3D model on the museum's screen. School
+classes can register for worksheets and a screen of their own.
 
-## Features
+Everything runs on one computer: a Next.js app, one SQLite database file and a
+folder of uploaded files. No outside database or cloud service is needed.
 
-- ✅ Custom subdomain routing with Next.js middleware
-- ✅ Tenant-specific content and pages
-- ✅ Shared components and layouts across tenants
-- ✅ Redis for tenant data storage
-- ✅ Admin interface for managing tenants
-- ✅ Emoji support for tenant branding
-- ✅ Support for local development with subdomains
-- ✅ Compatible with Vercel preview deployments
+This version left out features of claypixels.eu (public sign-up, scenes and
+shop, website widget, custom domains, visitor survey). **Don't merge this branch
+into `main`**, or the main site loses them.
 
-## Tech Stack
+## Install
 
-- [Next.js 15](https://nextjs.org/) with App Router
-- [React 19](https://react.dev/)
-- [Upstash Redis](https://upstash.com/) for data storage
-- [Tailwind 4](https://tailwindcss.com/) for styling
-- [shadcn/ui](https://ui.shadcn.com/) for the design system
+You need a Linux server with [Docker](https://docs.docker.com/engine/install/),
+about 2 GB of memory, and a web address that points to it, with ports 80 and
+443 open.
 
-## Getting Started
+```bash
+cp .env.example .env     # fill in the web address, museum name and first staff login
+docker compose up -d --build
+```
 
-### Prerequisites
+The HTTPS certificate is fetched by itself. Sign in at `/login` and change the
+password from the account menu. More staff logins:
 
-- Node.js 18.17.0 or later
-- pnpm (recommended) or npm/yarn
-- Upstash Redis account (for production)
+```bash
+docker compose exec app pnpm create-staff name@museum.example
+```
 
-### Installation
+The same command gives someone who forgot their password a new one.
 
-1. Clone the repository:
+Good to know:
 
-   ```bash
-   git clone https://github.com/vercel/platforms.git
-   cd platforms
-   ```
+- Printed QR codes contain `PUBLIC_URL`. Decide the address before printing.
+- The address must be `https://`. Without it the TV has no offline mode.
+- Run only one copy of the app. The database is a file on this computer's disk,
+  so don't put the data folder on a network drive.
 
-2. Install dependencies:
+**Update** to a newer version: `git pull && docker compose up -d --build`.
 
-   ```bash
-   pnpm install
-   ```
+## Backup and restore
 
-3. Set up environment variables:
-   Create a `.env.local` file in the root directory with:
+The `backup` service saves the database and files to `BACKUP_FOLDER` every
+night at 02:30. It keeps the last 14 database copies. Deleted drawings leave
+the backup after 30 days.
 
-   ```
-   KV_REST_API_URL=your_redis_url
-   KV_REST_API_TOKEN=your_redis_token
-   ```
+A backup on the same computer doesn't help if that computer breaks, so also
+copy `BACKUP_FOLDER` to another place regularly.
 
-4. Start the development server:
+```bash
+docker compose logs backup                 # did it work?
+docker compose exec app pnpm backup        # make one now
+docker compose exec app pnpm restore       # list the backups
 
-   ```bash
-   pnpm dev
-   ```
+docker compose stop app backup             # to restore one
+docker compose run --rm app pnpm restore latest
+docker compose up -d
+```
 
-5. Access the application:
-   - Main site: http://localhost:3000
-   - Admin panel: http://localhost:3000/admin
-   - Tenants: http://[tenant-name].localhost:3000
+Restoring keeps the replaced database beside the new one.
 
-## Multi-Tenant Architecture
+## Copy content from claypixels.eu
 
-This application demonstrates a subdomain-based multi-tenant architecture where:
+Put `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`. The old site is
+only read, never changed.
 
-- Each tenant gets their own subdomain (`tenant.yourdomain.com`)
-- The middleware handles routing requests to the correct tenant
-- Tenant data is stored in Redis using a `subdomain:{name}` key pattern
-- The main domain hosts the landing page and admin interface
-- Subdomains are dynamically mapped to tenant-specific content
+```bash
+docker compose up -d
+docker compose exec app pnpm import-supabase                  # list the viewers there
+docker compose exec app pnpm import-supabase --viewer hHk3    # copy one, with its classes and drawings
+```
 
-The middleware (`middleware.ts`) intelligently detects subdomains across various environments (local development, production, and Vercel preview deployments).
+Add `--without-names` to leave out children's names and ages. Short codes, PINs
+and drawing numbers stay the same. Printed worksheets keep working only if the
+address printed on them points to this installation. Remove the two keys
+from `.env` afterwards.
 
-## Deployment
+## Work on the code
 
-This application is designed to be deployed on Vercel. To deploy:
+```bash
+pnpm install
+STAFF_EMAIL=me@example.com STAFF_PASSWORD=choose-one pnpm dev    # http://localhost:3000, data in ./data
+pnpm test
+pnpm typecheck
+```
 
-1. Push your repository to GitHub
-2. Connect your repository to Vercel
-3. Configure environment variables
-4. Deploy
-
-For custom domains, make sure to:
-
-1. Add your root domain to Vercel
-2. Set up a wildcard DNS record (`*.yourdomain.com`) on Vercel
+- `lib/db-schema.ts`: the database tables. Add changes as a new step at the end.
+- `lib/storage.ts`, `app/files`: uploaded files. Visitors' original photos are for staff only.
+- `lib/auth.ts`: staff login. Every staff page, action and API route checks it by itself.
+- `lib/viewers.ts`, `lib/classrooms.ts`: viewers, models, drawings, PINs and classes.
+- `lib/aruco-markers.ts`: the corner markers. Each model has its own four, so a
+  viewer can have at most 25 models. The phone finds and crops the drawing
+  itself (`components/utils/imageProcessor.ts`).
+- [EXHIBITION_GRID.md](EXHIBITION_GRID.md): the screen with many models at once.
 
 ## Viewer: offline-first mode & daytime refresh control (Smart TV / kiosk)
 
@@ -111,12 +117,11 @@ network connection.
   every `MODEL_POLL_INTERVAL_MS` / `TEXTURE_POLL_INTERVAL_MS` (default 30s)
   via plain `fetch` calls that swap the new data into React state — no
   `location.reload()` involved, so the 3D canvas never flashes or unmounts.
-  The Service Worker additionally keeps 3D model/texture blobs and the app
-  shell (HTML/JS/CSS) fresh in the cache using stale-while-revalidate, so the
-  *next* load (including a night-time full reload) is instant even if the
-  network is flaky.
-- **Offline caching strategy**: two layers, so it degrades gracefully even if
-  one is unavailable:
+  The Service Worker additionally keeps 3D models, textures and the page
+  itself in its cache, so the *next* load (including a night-time full
+  reload) works even if the network is flaky.
+- **Offline caching strategy**: three layers, so it degrades gracefully
+  even if one is unavailable:
   1. **IndexedDB** ([`lib/texture-cache.ts`](lib/texture-cache.ts)) stores the
      actual model (`.glb`/`.gltf`/`.obj`) and texture blobs. This is what
      [`components/model-3d.tsx`](components/model-3d.tsx) reads from first,
@@ -124,10 +129,14 @@ network connection.
      is the primary offline path and it also works on TVs/browsers with no
      (or partial) Service Worker support.
   2. **Service Worker** ([`public/sw.js`](public/sw.js)) cache-first with
-     background revalidation for Supabase storage (textures/models) and for
-     the same-origin app shell (HTML navigation + `/_next/static/*` JS/CSS),
-     so the page itself can boot with zero connectivity. API routes
+     for uploaded files (`/files/*`, which never change), network-first with a
+     saved copy for the page itself, and cache-first for `/_next/static/*`
+     JS/CSS, so the page can boot with zero connectivity. API routes
      (`/api/*`) are always left to the network since they carry live data.
+     Service Workers only run on `https://` addresses.
+  3. **Saved lists** ([`lib/exhibition-offline-store.ts`](lib/exhibition-offline-store.ts)):
+     which models and drawings to show, kept from the last time the server
+     answered, so a display that restarts without internet shows them again.
 - **Tizen compatibility note**: Samsung Smart TVs from ~2018 onward (Tizen
   4.0+) support Service Workers and the Cache API. Older Tizen builds may not.
   Because the IndexedDB cache in `lib/texture-cache.ts` doesn't depend on the

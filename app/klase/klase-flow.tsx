@@ -129,7 +129,7 @@ const INSTRUCTIONS: Record<LangCode, { title: string; steps: { icon: string; hea
       {
         icon: '📺',
         heading: 'Atveriet klases displeju',
-        body: 'Izmantojiet reģistrācijā saņemto saiti (piem., claypixels.eu/v/xxxx), ievadiet PIN kodu. Katra skolnieka augšupielādētā tekstūra parādīsies uz jūsu klases displeja un arī uz displeja muzejā.',
+        body: 'Izmantojiet reģistrācijā saņemto saiti (tā beidzas ar /v/ un īsu kodu), ievadiet PIN kodu. Katra skolnieka augšupielādētā tekstūra parādīsies uz jūsu klases displeja un arī uz displeja muzejā.',
       },
     ],
   },
@@ -154,7 +154,7 @@ const INSTRUCTIONS: Record<LangCode, { title: string; steps: { icon: string; hea
       {
         icon: '📺',
         heading: 'Open the classroom display',
-        body: 'Use the link received after registration (e.g. claypixels.eu/v/xxxx), enter the PIN code. Each student’s uploaded texture will appear on your classroom display and also on the museum display.',
+        body: 'Use the link received after registration (it ends with /v/ and a short code), enter the PIN code. Each student’s uploaded texture will appear on your classroom display and also on the museum display.',
       },
     ],
   },
@@ -179,7 +179,7 @@ const INSTRUCTIONS: Record<LangCode, { title: string; steps: { icon: string; hea
       {
         icon: '📺',
         heading: 'Atidarykite klasės ekraną',
-        body: 'Naudokite po registracijos gautą nuorodą (pvz. claypixels.eu/v/xxxx), įveskite PIN kodą. Kiekvieno mokinio įkelta tekstūra bus rodoma jūsų klasės ekrane ir taip pat muziejaus ekrane.',
+        body: 'Naudokite po registracijos gautą nuorodą (ji baigiasi /v/ ir trumpu kodu), įveskite PIN kodą. Kiekvieno mokinio įkelta tekstūra bus rodoma jūsų klasės ekrane ir taip pat muziejaus ekrane.',
       },
     ],
   },

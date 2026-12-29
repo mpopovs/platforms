@@ -1,5 +1,4 @@
 // Exhibition Grid types — the multi-model gallery/show display mode.
-// See ARUCO_INTEGRATION.md-style docs (to be added) for a user-facing guide.
 
 // ─── Grid layout ─────────────────────────────────────────────────────────────
 

@@ -11,6 +11,7 @@ import { ViewerStartupLoader } from '@/components/viewer-startup-loader';
 import { ServiceWorkerRegistration } from '@/components/service-worker-registration';
 import type { ViewerModelWithTexture, ViewerSettings } from '@/lib/types/viewer';
 import { cleanOldCache } from '@/lib/texture-cache';
+import { fetchJsonWithOfflineCopy } from '@/lib/exhibition-offline-store';
 import { getIsOnline, startConnectivityMonitor, subscribeConnectivity } from '@/lib/connectivity-monitor';
 import { MODEL_POLL_INTERVAL_MS, PREVENTIVE_RELOAD_AFTER_MS, REFRESH_GATE_CHECK_INTERVAL_MS, isDaytime } from '@/lib/viewer-runtime-config';
 
@@ -139,7 +140,6 @@ function PinEntryForm({ viewerId, onSuccess }: { viewerId: string; onSuccess: ()
 function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerConfig }) {
   // Guard: settings may be null in the DB for older/incomplete rows
   const settings = config.settings ?? {} as ViewerConfig['settings'];
-  console.log('[viewer] ViewerContent init - viewerId:', viewerId, 'settings:', settings, 'parentViewerId:', config.parentViewerId);
   const [models, setModels] = useState<ViewerModelWithTexture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -149,7 +149,9 @@ function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerC
   const refetchModelsRef = useRef<() => void>(() => {});
 
   // Clean old cached data on viewer startup (prevent quota issues)
+  // Not while offline: whatever is removed then couldn't be downloaded again.
   useEffect(() => {
+    if (!navigator.onLine) return;
     cleanOldCache(30).catch(err => 
       console.warn('Cache cleanup failed:', err)
     );
@@ -162,37 +164,22 @@ function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerC
     async function fetchModels(isBackgroundPoll: boolean) {
       // While offline, skip background polls entirely: no failed requests
       // spamming the console, no retry loops draining performance on the TV.
-      // The initial (non-background) load still attempts once so cached
-      // responses can populate the UI.
+      // The initial (non-background) load still runs once: without a
+      // connection it returns the copy saved on this device.
       if (isBackgroundPoll && !getIsOnline()) {
         return;
       }
 
       try {
-        console.log('[viewer] fetching models for', viewerId);
-        const response = await fetch(`/api/viewer-models/${viewerId}`);
-        
-        if (response.ok) {
-          const data = await response.json();
-          console.log('[viewer] models loaded:', data.models?.length, data.models);
-          setModels(data.models || []);
-          hasModels = (data.models || []).length > 0;
-          setError(''); // Clear any previous errors
-        } else {
-          const errBody = await response.json().catch(() => ({}));
-          console.error('[viewer] models API error:', response.status, errBody);
-          // Only set error if we don't have models loaded yet
-          if (!hasModels) {
-            setError(`Failed to load 3D models (${response.status}: ${(errBody as any).error || 'unknown'})`);
-          } else {
-            console.warn('Failed to fetch model updates, continuing with cached data');
-          }
-        }
+        const data = await fetchJsonWithOfflineCopy<{ models?: ViewerModelWithTexture[] }>(`/api/viewer-models/${viewerId}`);
+        setModels(data.models || []);
+        hasModels = (data.models || []).length > 0;
+        setError(''); // Clear any previous errors
       } catch (err) {
-        console.error('[viewer] fetch exception:', err);
-        // Network error - only set error on initial load, not during updates
+        console.error('[viewer] could not load models:', err);
+        // Only show the error if there is nothing on screen yet
         if (!hasModels) {
-          setError('Failed to load 3D models');
+          setError(`Failed to load 3D models (${(err as Error).message})`);
         }
       } finally {
         setLoading(false);
@@ -516,7 +503,7 @@ export function ViewerDisplay({ viewerId, config, isAuthenticated }: Props) {
 
   return (
     <>
-      <ServiceWorkerRegistration />
+      <ServiceWorkerRegistration precacheCurrentPage />
       <ViewerContent viewerId={viewerId} config={config} />
     </>
   );
