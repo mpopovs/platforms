@@ -10,7 +10,6 @@ type RegistrationResult = {
   shortCode: string;
   classroomName: string;
   modelCount: number;
-  emailSent: boolean;
 };
 
 type LangCode = 'en' | 'lv' | 'lt';
@@ -25,7 +24,6 @@ const UI: Record<LangCode, {
   langLabel: string;
   schoolName: string; schoolPlaceholder: string;
   teacherName: string; teacherPlaceholder: string;
-  email: string; emailPlaceholder: string;
   studentCount: string; studentCountHint: string;
   museumDisplay: string;
   noViewers: string;
@@ -37,7 +35,6 @@ const UI: Record<LangCode, {
   pinLabel: string; pinHint: string;
   openPrint: string;
   downloadPdf: string;
-  emailSent: (email: string) => string;
   registerAnother: string;
   howItWorks: string;
   consentText: string;
@@ -46,7 +43,6 @@ const UI: Record<LangCode, {
     langLabel: 'Worksheet language',
     schoolName: 'School name', schoolPlaceholder: 'Springfield Elementary',
     teacherName: 'Teacher name', teacherPlaceholder: 'Jane Smith',
-    email: 'Email', emailPlaceholder: 'jane@school.com',
     studentCount: 'Number of students', studentCountHint: 'Print the worksheets yourself in the required quantity.',
     museumDisplay: 'Museum display',
     noViewers: 'No museum displays available. Please contact an administrator.',
@@ -58,7 +54,6 @@ const UI: Record<LangCode, {
     pinLabel: 'PIN code to open the display', pinHint: 'Save this PIN — it will not be shown again.',
     openPrint: 'Open & print worksheets',
     downloadPdf: 'Download PDF',
-    emailSent: (email: string) => `Worksheets PDF has been sent to ${email}`,
     registerAnother: '← Register another class',
     howItWorks: 'How does it work?',
     consentText: 'I consent to my anonymized data (generated 3D texture and survey responses) being stored and used for academic research and application (UX) improvement. No personal data is collected.',
@@ -67,7 +62,6 @@ const UI: Record<LangCode, {
     langLabel: 'Darba lapu valoda',
     schoolName: 'Skolas nosaukums', schoolPlaceholder: 'Rīgas 1. vidusskola',
     teacherName: 'Skolotāja vārds', teacherPlaceholder: 'Anna Bērziņa',
-    email: 'E-pasts', emailPlaceholder: 'anna@skola.lv',
     studentCount: 'Skolēnu skaits', studentCountHint: 'Darba lapas jāizdrukā pašam skolotājam vajadzīgajā daudzumā.',
     museumDisplay: 'Muzeja displejs',
     noViewers: 'Nav pieejamu muzeja displeju. Lūdzu sazinieties ar administratoru.',
@@ -79,7 +73,6 @@ const UI: Record<LangCode, {
     pinLabel: 'PIN kods displeja atvēršanai', pinHint: 'Saglabājiet šo PIN — tā netiks parādīts vēlreiz.',
     openPrint: 'Atvērt & izdrukāt darba lapas',
     downloadPdf: 'Lejupielādēt PDF',
-    emailSent: (email: string) => `Darba lapas PDF ir nosūtītas uz ${email}`,
     registerAnother: '← Reģistrēt citu klasi',
     howItWorks: 'Kā tas darbojas?',
     consentText: 'Es piekrītu, ka mani anonīmie dati (radītā 3D tekstūra un atbildes) tiek saglabāti un izmantoti akadēmiskajos pētījumos, kā arī lietotnes lietotāju pieredzes (UX) uzlabošanai. Personas dati netiek ievākti.',
@@ -88,7 +81,6 @@ const UI: Record<LangCode, {
     langLabel: 'Darbo lapų kalba',
     schoolName: 'Mokyklos pavadinimas', schoolPlaceholder: 'Vilniaus 1-oji gimnazija',
     teacherName: 'Mokytojo vardas', teacherPlaceholder: 'Ona Petrauskienė',
-    email: 'El. paštas', emailPlaceholder: 'ona@mokykla.lt',
     studentCount: 'Mokinių skaičius', studentCountHint: 'Darbo lapus spausdina pats mokytojas reikiamu kiekiu.',
     museumDisplay: 'Muziejaus ekranas',
     noViewers: 'Nėra muziejaus ekranų. Susisiekite su administratoriumi.',
@@ -100,7 +92,6 @@ const UI: Record<LangCode, {
     pinLabel: 'PIN kodas ekranui atidaryti', pinHint: 'Išsaugokite šį PIN — jis daugiau nebus rodomas.',
     openPrint: 'Atidaryti ir spausdinti darbo lapus',
     downloadPdf: 'Atsisiųsti PDF',
-    emailSent: (email: string) => `Darbo lapų PDF išsiųstas į ${email}`,
     registerAnother: '← Registruoti kitą klasę',
     howItWorks: 'Kaip tai veikia?',
     consentText: 'Sutinku, kad mano anonimizuoti duomenys (sukurta 3D tekstūra ir apklausos atsakymai) būtų saugomi ir naudojami akademiniams tyrimams bei programėlės (UX) tobulinimui. Jokie asmens duomenys nėra renkami.',
@@ -187,7 +178,6 @@ const INSTRUCTIONS: Record<LangCode, { title: string; steps: { icon: string; hea
 
 export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) {
   const [result, setResult] = useState<RegistrationResult | null>(null);
-  const [submittedEmail, setSubmittedEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [error, setError] = useState('');
@@ -205,7 +195,6 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
     const payload = {
       school_name: form.get('school_name'),
       teacher_name: form.get('teacher_name'),
-      teacher_email: form.get('teacher_email'),
       child_count: form.get('child_count'),
       parent_viewer_id: form.get('parent_viewer_id'),
       mode: 'autodetect',
@@ -220,7 +209,6 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t.errorFallback);
-      setSubmittedEmail((payload.teacher_email as string) || '');
       setResult(data);
     } catch (err: any) {
       setError(err.message || t.errorFallback);
@@ -307,12 +295,6 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
             </>
           )}
         </button>
-
-        {result.emailSent ? (
-          <p className="text-center text-sm text-green-700 bg-green-50 rounded-xl px-4 py-2">
-            {t.emailSent(submittedEmail)}
-          </p>
-        ) : null}
 
         <button
           onClick={() => setResult(null)}
@@ -418,20 +400,6 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
           name="teacher_name"
           type="text"
           placeholder={t.teacherPlaceholder}
-          className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"
-        />
-      </div>
-
-      {/* Teacher email */}
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="teacher_email">
-          {t.email}
-        </label>
-        <input
-          id="teacher_email"
-          name="teacher_email"
-          type="email"
-          placeholder={t.emailPlaceholder}
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"
         />
       </div>

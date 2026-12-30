@@ -14,21 +14,19 @@ export async function recordClassroomRegistration(registration: {
   parentViewerId: string;
   schoolName: string;
   teacherName: string | null;
-  teacherEmail: string | null;
   childCount: number;
 }): Promise<void> {
   getDb()
     .prepare(
       `INSERT INTO classroom_registrations
-         (viewer_id, parent_viewer_id, school_name, teacher_name, teacher_email, child_count, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+         (viewer_id, parent_viewer_id, school_name, teacher_name, child_count, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
     .run(
       registration.viewerId,
       registration.parentViewerId,
       registration.schoolName,
       registration.teacherName,
-      registration.teacherEmail,
       registration.childCount,
       new Date().toISOString()
     );

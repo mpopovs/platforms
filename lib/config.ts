@@ -2,7 +2,7 @@ import path from 'node:path';
 
 /** Server-only settings, read from the environment at run time (never baked into the build). */
 
-/** The public address of this installation, without a trailing slash. Used in QR codes, emails and worksheets. */
+/** The public address of this installation, without a trailing slash. Used in QR codes and worksheets. */
 export function getBaseUrl(): string {
   return (process.env.PUBLIC_URL || 'http://localhost:3000').replace(/\/+$/, '');
 }

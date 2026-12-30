@@ -158,7 +158,7 @@ export function pinAttemptKey(viewerId: string, ip: string): string {
 }
 
 export function generatePin(): string {
-  return crypto.randomInt(100000, 1000000).toString();
+  return crypto.randomInt(0, 10_000).toString().padStart(4, '0');
 }
 
 /** Keep a readable PIN for 30 days, so staff can look it up and print it on worksheets. */

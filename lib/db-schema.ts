@@ -92,7 +92,6 @@ const MIGRATIONS: string[] = [
     parent_viewer_id TEXT REFERENCES viewers(id) ON DELETE SET NULL,
     school_name TEXT NOT NULL,
     teacher_name TEXT,
-    teacher_email TEXT,
     child_count INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
   );

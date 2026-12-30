@@ -268,7 +268,7 @@ async function main() {
     );
     insert(
       'classroom_registrations',
-      ['viewer_id', 'parent_viewer_id', 'school_name', 'teacher_name', 'teacher_email', 'child_count', 'created_at'],
+      ['viewer_id', 'parent_viewer_id', 'school_name', 'teacher_name', 'child_count', 'created_at'],
       registrations.map((r) => ({
         ...r,
         parent_viewer_id: known.has(r.parent_viewer_id) ? r.parent_viewer_id : null,

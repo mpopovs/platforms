@@ -155,3 +155,7 @@ test('names typed in by visitors are escaped on worksheets', () => {
   const html = generateTextureTemplate('data:,', '<img src=x>', '<script>alert(1)</script>', null, 'u', 0);
   assert.ok(!html.includes('<img src=x>') && !html.includes('<script>'));
 });
+
+test('new PINs have exactly 4 digits', () => {
+  for (let i = 0; i < 500; i++) assert.match(viewers.generatePin(), /^\d{4}$/);
+});

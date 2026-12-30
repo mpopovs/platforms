@@ -73,7 +73,9 @@ docker compose exec app pnpm import-supabase --viewer hHk3    # copy one, with i
 ```
 
 Add `--without-names` to leave out children's names and ages. Short codes, PINs
-and drawing numbers stay the same. Printed worksheets keep working only if the
+and drawing numbers stay the same, so copied viewers keep their 6-digit PIN
+until you make a new one, which has 4 digits. Teachers' email addresses are
+not copied. Printed worksheets keep working only if the
 address printed on them points to this installation. Remove the two keys
 from `.env` afterwards.
 

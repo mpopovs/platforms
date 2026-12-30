@@ -73,7 +73,7 @@ function PinEntryForm({ viewerId, onSuccess }: { viewerId: string; onSuccess: ()
           </div>
           <CardTitle className="text-2xl">Viewer Access</CardTitle>
           <CardDescription>
-            Enter your 6-digit PIN to access this viewer
+            Enter your 4-digit PIN to access this viewer
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -85,10 +85,10 @@ function PinEntryForm({ viewerId, onSuccess }: { viewerId: string; onSuccess: ()
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
-                maxLength={6}
+                maxLength={6} // PINs copied from the old site have 6 digits
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000"
+                placeholder="0000"
                 required
                 autoFocus
                 style={{
@@ -116,7 +116,7 @@ function PinEntryForm({ viewerId, onSuccess }: { viewerId: string; onSuccess: ()
             <Button 
               type="submit" 
               className="w-full" 
-              disabled={loading || pin.length !== 6}
+              disabled={loading || pin.length < 4}
             >
               {loading ? (
                 <>
