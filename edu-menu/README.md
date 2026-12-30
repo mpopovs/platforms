@@ -48,6 +48,9 @@ Edit `/srv/edu/site/tools.js` on the server and reload the page. A tool with
 `ready: false` shows as "Drīzumā" / "Coming soon". Installing again replaces this file,
 so keep a copy of it first.
 
-`/claypixels` goes to the museum version of Claypixels on port 8082 of the same
-server. A new tool on another port needs
-its own `location` in `nginx.conf`.
+`/claypixels` goes to the museum version of Claypixels on port 8085 of the same
+server. A new tool on another port needs its own `location` in `nginx.conf`.
+
+After changing `nginx.conf`, run `sudo nginx -t && sudo systemctl reload nginx`.
+If you changed a `listen` line, use `restart` instead of `reload`: a reload can
+fail to switch to the new address and keep the old one.
