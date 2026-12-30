@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import bcrypt from 'bcryptjs';
+import { BASE_PATH } from '@/lib/base-path';
 import { secureCookies } from '@/lib/config';
 import { clearFailures, getClientIp, isLocked, recordFailure } from '@/lib/login-attempts';
 import { createViewerSession, getViewerConfig, pinAttemptKey, VIEWER_COOKIE, VIEWER_SESSION_SECONDS } from '@/lib/viewers';
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
     secure: secureCookies(),
     sameSite: 'lax',
     maxAge: VIEWER_SESSION_SECONDS,
-    path: '/',
+    path: BASE_PATH || '/',
   });
   return response;
 }

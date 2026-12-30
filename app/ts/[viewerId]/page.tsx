@@ -1,4 +1,5 @@
 'use client';
+import { BASE_PATH } from '@/lib/base-path';
 import { useState, useEffect, use, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TeacherSurveyQuestion, TeacherSurvey } from '@/lib/types/viewer';
@@ -38,11 +39,11 @@ export default function TeacherSurveyPage({
     setLang(newLang);
     const url = new URL(window.location.href);
     url.searchParams.set('lang', newLang);
-    router.replace(url.pathname + url.search, { scroll: false });
+    router.replace(url.search, { scroll: false });
   }, [router]);
 
   useEffect(() => {
-    fetch(`/api/teacher-survey/${viewerId}`)
+    fetch(`${BASE_PATH}/api/teacher-survey/${viewerId}`)
       .then(r => {
         if (!r.ok) throw new Error('Survey not found');
         return r.json();
@@ -93,7 +94,7 @@ export default function TeacherSurveyPage({
     }));
 
     try {
-      const res = await fetch(`/api/teacher-survey/${viewerId}`, {
+      const res = await fetch(`${BASE_PATH}/api/teacher-survey/${viewerId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ answers: payload, pin: pin || null, lang }),

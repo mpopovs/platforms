@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { Eye, KeyRound, LayoutGrid, LogOut, User } from 'lucide-react';
@@ -47,7 +48,7 @@ export function AccountMenu({ email }: { email: string }) {
   const signOut = async () => {
     await logoutAction();
     // A full page load, so nothing of the staff pages stays in memory.
-    window.location.href = '/';
+    window.location.href = `${BASE_PATH}/`;
   };
 
   return (

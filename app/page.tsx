@@ -1,3 +1,4 @@
+import { BASE_PATH } from '@/lib/base-path';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { NavBar } from '@/components/navbar';
@@ -13,19 +14,19 @@ const SUPPORTERS = [
   {
     name: 'State Culture Capital Foundation',
     href: 'https://www.vkkf.lv/lv',
-    logo: '/supporters/vkkf.svg',
+    logo: `${BASE_PATH}/supporters/vkkf.svg`,
     className: 'h-14',
   },
   {
     name: 'Rothko Museum',
     href: 'https://rothkomuseum.com/',
-    logo: '/supporters/rothko.svg',
+    logo: `${BASE_PATH}/supporters/rothko.svg`,
     className: 'h-10',
   },
   {
     name: 'Martinsona māja',
     href: 'https://rothkomuseum.com/apmekle/ieplano-apmeklejumu/martinsona-maja/',
-    logo: '/supporters/martinsons.svg',
+    logo: `${BASE_PATH}/supporters/martinsons.svg`,
     className: 'h-10',
   },
 ];
@@ -83,7 +84,7 @@ export default async function HomePage() {
           <div className="flex items-center justify-between max-w-2xl mx-auto">
             <p className="text-sm text-gray-400">© {year} All rights reserved</p>
             <a
-              href="/credits"
+              href={`${BASE_PATH}/credits`}
               className="text-sm text-gray-300 hover:text-gray-400 transition-colors"
             >
               Credits

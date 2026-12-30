@@ -3,6 +3,9 @@ FROM node:24-bookworm-slim AS base
 ENV NEXT_TELEMETRY_DISABLED=1 PUPPETEER_SKIP_DOWNLOAD=1
 RUN corepack enable
 WORKDIR /app
+# The path of the web address the app runs under. Has to be known when building.
+ARG BASE_PATH=/claypixels
+ENV NEXT_PUBLIC_BASE_PATH=$BASE_PATH
 
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

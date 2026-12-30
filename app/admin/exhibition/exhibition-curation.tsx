@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -182,7 +183,7 @@ export function ExhibitionCuration({
   async function ensureTexturesLoaded(modelId: string) {
     if (texturesByModel[modelId]) return;
     try {
-      const res = await fetch(`/api/model-textures/${modelId}`);
+      const res = await fetch(`${BASE_PATH}/api/model-textures/${modelId}`);
       if (!res.ok) return;
       const data = await res.json();
       setTexturesByModel((prev) => ({ ...prev, [modelId]: data.textures || [] }));

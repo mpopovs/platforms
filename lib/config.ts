@@ -1,10 +1,11 @@
 import path from 'node:path';
+import { BASE_PATH } from './base-path';
 
 /** Server-only settings, read from the environment at run time (never baked into the build). */
 
-/** The public address of this installation, without a trailing slash. Used in QR codes and worksheets. */
+/** The public address of this installation with its base path, without a trailing slash. Used in QR codes and worksheets. */
 export function getBaseUrl(): string {
-  return (process.env.PUBLIC_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  return new URL(process.env.PUBLIC_URL || 'http://localhost:3000').origin + BASE_PATH;
 }
 
 /** Cookies are marked Secure only when the site is served over https. */

@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Download } from 'lucide-react';
@@ -39,7 +40,7 @@ export function TeacherSurveyResultsViewer({ viewerId }: { viewerId: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/admin/teacher-survey/results?viewerId=${viewerId}`)
+    fetch(`${BASE_PATH}/api/admin/teacher-survey/results?viewerId=${viewerId}`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then(d => setData(d))
       .catch(console.error)

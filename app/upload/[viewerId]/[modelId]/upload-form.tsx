@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH, withBasePath } from '@/lib/base-path';
 import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Camera, RefreshCw } from 'lucide-react';
@@ -235,7 +236,7 @@ export function UploadTextureForm({
     formData.append('originalPhoto', compressedOriginal);
     formData.append('clientProcessed', 'true');
 
-    const response = await fetch('/api/upload-texture', { method: 'POST', body: formData });
+    const response = await fetch(`${BASE_PATH}/api/upload-texture`, { method: 'POST', body: formData });
     const data = await response.json();
     if (!response.ok) {
       throw new Error(data.error + (data.hint ? '. ' + data.hint : ''));
@@ -245,11 +246,11 @@ export function UploadTextureForm({
 
   useEffect(() => {
     // Preload OpenCV.js on mount (only if not already loaded)
-    const existingScript = document.querySelector('script[src="/opencv/opencv.js"]');
+    const existingScript = document.querySelector(`script[src="${BASE_PATH}/opencv/opencv.js"]`);
 
     if (!existingScript) {
       const script = document.createElement('script');
-      script.src = '/opencv/opencv.js';
+      script.src = `${BASE_PATH}/opencv/opencv.js`;
       script.async = true;
       script.id = 'opencv-script';
       document.head.appendChild(script);
@@ -477,7 +478,7 @@ export function UploadTextureForm({
           {/* PM Story Image */}
           <div className="px-4 pb-4">
             <img 
-              src={certificateBottomImageUrl || "/pm-story.svg"} 
+              src={withBasePath(certificateBottomImageUrl || "/pm-story.svg")} 
               alt="Certificate Bottom Image" 
               className="w-full h-auto"
             />

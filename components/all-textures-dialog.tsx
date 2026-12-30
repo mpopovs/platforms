@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -75,8 +76,8 @@ export function AllTexturesDialog({
     }
     try {
       const url = filterViewerId
-        ? `/api/model-textures/${modelId}?viewerId=${filterViewerId}`
-        : `/api/model-textures/${modelId}`;
+        ? `${BASE_PATH}/api/model-textures/${modelId}?viewerId=${filterViewerId}`
+        : `${BASE_PATH}/api/model-textures/${modelId}`;
       const response = await fetch(url);
       if (!response.ok) {
         throw new Error('Failed to fetch textures');
@@ -106,7 +107,7 @@ export function AllTexturesDialog({
     setDeletingId(textureId);
     try {
       const response = await fetch(
-        `/api/model-textures/${modelId}?textureId=${textureId}`,
+        `${BASE_PATH}/api/model-textures/${modelId}?textureId=${textureId}`,
         {
           method: 'DELETE',
         }
@@ -134,7 +135,7 @@ export function AllTexturesDialog({
 
     setMovingId(textureToMove.id);
     try {
-      const response = await fetch(`/api/model-textures/${modelId}`, {
+      const response = await fetch(`${BASE_PATH}/api/model-textures/${modelId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ textureId: textureToMove.id, targetModelId }),

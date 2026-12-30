@@ -1,3 +1,4 @@
+import { BASE_PATH } from '@/lib/base-path';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
@@ -63,7 +64,7 @@ export async function startStaffSession(staffId: number): Promise<void> {
     secure: secureCookies(),
     sameSite: 'lax',
     maxAge: STAFF_SESSION_SECONDS,
-    path: '/',
+    path: BASE_PATH || '/',
   });
 }
 
@@ -71,7 +72,7 @@ export async function endStaffSession(): Promise<void> {
   const store = await cookies();
   const token = store.get(STAFF_COOKIE)?.value;
   if (token) getDb().prepare('DELETE FROM staff_sessions WHERE token_hash = ?').run(hashToken(token));
-  store.delete(STAFF_COOKIE);
+  store.delete({ name: STAFF_COOKIE, path: BASE_PATH || '/' });
 }
 
 /** Change a password and sign out every other browser using the account. */

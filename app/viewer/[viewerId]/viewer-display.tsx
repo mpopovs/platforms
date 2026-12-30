@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,7 +42,7 @@ function PinEntryForm({ viewerId, onSuccess }: { viewerId: string; onSuccess: ()
     setLoading(true);
 
     try {
-      const response = await fetch('/api/viewer-auth', {
+      const response = await fetch(`${BASE_PATH}/api/viewer-auth`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -171,7 +172,7 @@ function ViewerContent({ viewerId, config }: { viewerId: string; config: ViewerC
       }
 
       try {
-        const data = await fetchJsonWithOfflineCopy<{ models?: ViewerModelWithTexture[] }>(`/api/viewer-models/${viewerId}`);
+        const data = await fetchJsonWithOfflineCopy<{ models?: ViewerModelWithTexture[] }>(`${BASE_PATH}/api/viewer-models/${viewerId}`);
         setModels(data.models || []);
         hasModels = (data.models || []).length > 0;
         setError(''); // Clear any previous errors

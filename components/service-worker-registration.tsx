@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useEffect } from 'react';
 
 /**
@@ -21,14 +22,14 @@ export function ServiceWorkerRegistration({ precacheCurrentPage = false }: { pre
           const assets = performance
             .getEntriesByType('resource')
             .map((entry) => entry.name)
-            .filter((url) => url.startsWith(`${location.origin}/_next/static/`));
+            .filter((url) => url.startsWith(`${location.origin}${BASE_PATH}/_next/static/`));
           registration.active?.postMessage({ type: 'CACHE_URLS', urls: [location.href, ...new Set(assets)] });
         });
       }
 
       // Register service worker
       navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
+        .register(`${BASE_PATH}/sw.js`, { scope: `${BASE_PATH}/` })
         .then((registration) => {
           console.log('[SW] Registration successful:', registration.scope);
 

@@ -13,17 +13,74 @@ into `main`**, or the main site loses them.
 
 ## Install
 
-You need a Linux server with [Docker](https://docs.docker.com/engine/install/),
-about 2 GB of memory, and a web address that points to it, with ports 80 and
-443 open.
+You need a Linux server with [Docker](https://docs.docker.com/engine/install/)
+and a web address that points to it.
 
 ```bash
 cp .env.example .env     # fill in the web address, museum name and first staff login
 docker compose up -d --build
 ```
 
-The HTTPS certificate is fetched by itself. Sign in at `/login` and change the
-password from the account menu. More staff logins:
+The app now answers on `127.0.0.1:8082` (`APP_PORT` in `.env`), which only the
+server itself can reach. A web server passes visitors on to it:
+
+- **nginx or another web server already runs there:** add the lines below to its site.
+- **Nothing uses ports 80 and 443:** set `COMPOSE_PROFILES=https` and `SITE_ADDRESS`
+  in `.env` before starting. A web server that gets its own HTTPS certificate
+  then starts too.
+
+```nginx
+# Inside the server { } of edu.rotkomuzejs.lv. The path is passed on unchanged.
+location ~ ^/claypixels(/|$) {
+    proxy_pass http://127.0.0.1:8082;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    # Without this line, one visitor's wrong PINs lock out everybody.
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    client_max_body_size 60m;                 # 3D models are up to 50 MB
+    proxy_read_timeout 120s;                  # making a worksheet PDF takes a while
+}
+```
+
+The app is built to run under `/claypixels`. For another path, or for an address
+of its own, change `BASE_PATH` in `.env` and build again.
+
+Sign in at `/claypixels/login` and change the password from the account menu.
+
+### Build on your own computer, run on the server
+
+Building needs much more memory than running, so a small server is better off
+with an image built elsewhere. This works from a Mac with Docker Desktop,
+Apple Silicon included. First ask the server which processor it has:
+
+```bash
+ssh you@server uname -m      # x86_64 → linux/amd64, aarch64 → linux/arm64
+```
+
+Then, in this folder on your computer:
+
+```bash
+docker build --platform linux/amd64 -t claypixels-museum .    # another path: add --build-arg BASE_PATH=/other
+docker save claypixels-museum | gzip | ssh you@server 'gunzip | docker load'
+ssh you@server mkdir -p claypixels
+scp compose.yaml Caddyfile .env.example you@server:claypixels/
+```
+
+Building for the other processor type takes longer than usual. If your login on the server may not use Docker,
+write `sudo docker load`. On the server:
+
+```bash
+cd claypixels
+cp .env.example .env         # the first time only, then fill it in
+docker compose up -d --no-build
+```
+
+Settings are read on the server when the app starts, so the image holds no
+addresses or passwords. To update, repeat the build, the copy and the last command.
+
+### More
+
+More staff logins:
 
 ```bash
 docker compose exec app pnpm create-staff name@museum.example
@@ -34,11 +91,12 @@ The same command gives someone who forgot their password a new one.
 Good to know:
 
 - Printed QR codes contain `PUBLIC_URL`. Decide the address before printing.
-- The address must be `https://`. Without it the TV has no offline mode.
+- The TV's offline mode works only at an `https://` address. Until the site has
+  HTTPS, write `http://` in `PUBLIC_URL`, because staff can't sign in otherwise.
 - Run only one copy of the app. The database is a file on this computer's disk,
   so don't put the data folder on a network drive.
 
-**Update** to a newer version: `git pull && docker compose up -d --build`.
+**Update** when you build on the server: `git pull && docker compose up -d --build`.
 
 ## Backup and restore
 

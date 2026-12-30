@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useCallback, useEffect, useMemo, useRef, useState, use } from 'react';
 import { ExhibitionGrid } from '@/components/exhibition/exhibition-grid';
 import { ExhibitionOfflineSync } from '@/components/exhibition/offline-sync';
@@ -37,7 +38,7 @@ type FetchState =
 async function loadExhibitionConfig(token: string): Promise<FetchState> {
   const snapshotKey = exhibitionConfigSnapshotKey(token);
   try {
-    const res = await fetchWithTimeout(`/api/exhibition/${token}`, CONFIG_FETCH_TIMEOUT_MS);
+    const res = await fetchWithTimeout(`${BASE_PATH}/api/exhibition/${token}`, CONFIG_FETCH_TIMEOUT_MS);
     if (res.status === 404) {
       await deleteSnapshot(snapshotKey);
       const data = await res.json().catch(() => ({}));
@@ -112,7 +113,7 @@ export default function ExhibitionPage({
     let cancelled = false;
     const interval = setInterval(async () => {
       try {
-        const res = await fetchWithTimeout(`/api/exhibition/${token}`, CONFIG_FETCH_TIMEOUT_MS);
+        const res = await fetchWithTimeout(`${BASE_PATH}/api/exhibition/${token}`, CONFIG_FETCH_TIMEOUT_MS);
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled || !data.config || JSON.stringify(data.config) === configJsonRef.current) return;

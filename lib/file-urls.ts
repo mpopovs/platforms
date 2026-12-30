@@ -1,7 +1,8 @@
 /** Addresses of stored files. Safe to import from browser code. */
+import { BASE_PATH } from './base-path';
 
 /** All uploaded files are served by the app itself under this path. */
-export const FILES_PATH = '/files/';
+export const FILES_PATH = `${BASE_PATH}/files/`;
 
 /**
  * Address of a smaller WebP copy of a stored image, made by the app on request.

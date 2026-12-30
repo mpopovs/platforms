@@ -1,3 +1,4 @@
+import { BASE_PATH } from '@/lib/base-path';
 import { ProcessedTexture, TextureProcessingOptions } from '@/lib/types/texture';
 
 declare const cv: any;
@@ -64,7 +65,7 @@ async function ensureOpenCVLoaded(): Promise<void> {
     // Otherwise, dynamically load from public folder
     await new Promise<void>((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '/opencv/opencv.js';
+      script.src = `${BASE_PATH}/opencv/opencv.js`;
       script.async = true;
 
       script.onload = async () => {

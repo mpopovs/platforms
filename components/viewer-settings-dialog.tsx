@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -85,7 +86,7 @@ export function ViewerSettingsDialog({
         standardDisplayDuration
       };
 
-      const response = await fetch('/api/update-viewer-settings', {
+      const response = await fetch(`${BASE_PATH}/api/update-viewer-settings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -460,7 +461,7 @@ export function ViewerSettingsDialog({
                 <p className="text-xs text-gray-500 mt-0.5">
                   Allow teachers to register classroom displays via{' '}
                   <a
-                    href="/klase"
+                    href={`${BASE_PATH}/klase`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-blue-600 hover:underline font-medium"

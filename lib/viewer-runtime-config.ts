@@ -4,6 +4,8 @@
  * See README.md → "Offline-first viewer & daytime refresh control" for the
  * full explanation of why these values exist and how they're used.
  */
+import { BASE_PATH } from './base-path';
+
 
 // ---------------------------------------------------------------------------
 // Daytime refresh window
@@ -77,7 +79,7 @@ export const TV_TEXTURE_QUALITY = 80;
 export const CONNECTIVITY_PROBE_INTERVAL_MS = 20_000;
 export const CONNECTIVITY_PROBE_TIMEOUT_MS = 5_000;
 // Small, always-present static file — cheap to HEAD-request as a liveness check.
-export const CONNECTIVITY_PROBE_URL = '/sw.js';
+export const CONNECTIVITY_PROBE_URL = `${BASE_PATH}/sw.js`;
 
 // ---------------------------------------------------------------------------
 // Reload / refresh gating

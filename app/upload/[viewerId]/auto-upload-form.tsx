@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState, useEffect } from 'react';
 import { Camera, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -141,9 +142,9 @@ export function AutoUploadForm({
 
   useEffect(() => {
     // Preload OpenCV.js if not already present
-    if (!document.querySelector('script[src="/opencv/opencv.js"]')) {
+    if (!document.querySelector(`script[src="${BASE_PATH}/opencv/opencv.js"]`)) {
       const s = document.createElement('script');
-      s.src = '/opencv/opencv.js'; s.async = true; s.id = 'opencv-script';
+      s.src = `${BASE_PATH}/opencv/opencv.js`; s.async = true; s.id = 'opencv-script';
       document.head.appendChild(s);
     }
   }, []);
@@ -170,7 +171,7 @@ export function AutoUploadForm({
     form.append('originalPhoto', compressedOriginal);
     form.append('clientProcessed', 'true');
 
-    const res = await fetch('/api/upload-texture', { method: 'POST', body: form });
+    const res = await fetch(`${BASE_PATH}/api/upload-texture`, { method: 'POST', body: form });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error + (data.hint ? '. ' + data.hint : ''));
     return data.queueNumber;
@@ -370,7 +371,7 @@ export function AutoUploadForm({
           {/* info.mp4 */}
           <div className="flex-1 flex items-center justify-center px-4 pb-64">
             <video
-              src="/info.mp4"
+              src={`${BASE_PATH}/info.mp4`}
               autoPlay
               loop
               muted

@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState } from 'react';
 import { UploadTextureForm } from './upload-form';
 import { Inline3DPreview } from './inline-3d-preview';
@@ -66,7 +67,7 @@ export function UploadPageContent({
             <div className="w-full">
               <div className="w-full aspect-square">
                 <video
-                  src="/info.mp4"
+                  src={`${BASE_PATH}/info.mp4`}
                   autoPlay
                   loop
                   muted

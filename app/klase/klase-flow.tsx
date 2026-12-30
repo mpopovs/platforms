@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState } from 'react';
 
 type ParentViewer = { id: string; name: string };
@@ -202,7 +203,7 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
     };
 
     try {
-      const res = await fetch('/api/klase/register', {
+      const res = await fetch(`${BASE_PATH}/api/klase/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -221,7 +222,7 @@ export function KlaseFlow({ parentViewers }: { parentViewers: ParentViewer[] }) 
     if (!result) return;
     setPdfLoading(true);
     try {
-      const res = await fetch('/api/klase/worksheets', {
+      const res = await fetch(`${BASE_PATH}/api/klase/worksheets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ shortCode: result.shortCode, pin: result.pin, lang }),

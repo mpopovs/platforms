@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useEffect, useRef, useState } from 'react';
 import type { ExhibitionCellConfig } from '@/lib/types/exhibition';
 import type { ViewerModelWithAllTextures } from '@/lib/types/viewer';
@@ -90,7 +91,7 @@ export function useExhibitionData(
       const snapshotKey = viewerDataSnapshotKey(viewerId);
       try {
         if (!getIsOnline()) throw new Error('offline');
-        const res = await fetchWithTimeout(`/api/viewer-models-all-textures/${viewerId}`, DATA_FETCH_TIMEOUT_MS);
+        const res = await fetchWithTimeout(`${BASE_PATH}/api/viewer-models-all-textures/${viewerId}`, DATA_FETCH_TIMEOUT_MS);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (cancelled) return;

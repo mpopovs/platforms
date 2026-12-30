@@ -1,9 +1,12 @@
-# The whole installation: the app, a nightly backup and a web server with HTTPS.
+# The app and a nightly backup, and a web server with HTTPS if the server has none yet.
 # Settings are in .env (copy .env.example). Start with: docker compose up -d --build
 services:
   # Runs once at start: lets the app write to the backup folder, which Docker creates for root only.
   prepare:
-    build: .
+    build: &build
+      context: .
+      args:
+        BASE_PATH: ${BASE_PATH-/claypixels}
     image: claypixels-museum
     user: root
     command: ["chown", "node:node", "/backup"]
@@ -12,7 +15,7 @@ services:
       - ${BACKUP_FOLDER:-./data-backup}:/backup
 
   app:
-    build: .
+    build: *build
     image: claypixels-museum
     restart: unless-stopped
     init: true
@@ -20,6 +23,8 @@ services:
       prepare:
         condition: service_completed_successfully
     env_file: .env
+    # Only this computer can reach the port. The web server in front of it passes visitors on.
+    ports: ["127.0.0.1:${APP_PORT:-8082}:3000"]
     environment: &paths
       DATA_DIR: /data
       BACKUP_DIR: /backup
@@ -28,13 +33,13 @@ services:
     # Chromium needs more shared memory than Docker's default of 64 MB.
     shm_size: 512mb
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000' + process.env.NEXT_PUBLIC_BASE_PATH + '/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s
       timeout: 10s
       start_period: 20s
 
   backup:
-    build: .
+    build: *build
     image: claypixels-museum
     restart: unless-stopped
     init: true
@@ -45,13 +50,15 @@ services:
     volumes: *folders
     command: ["node_modules/.bin/tsx", "scripts/backup.ts", "--loop"]
 
+  # Started only with COMPOSE_PROFILES=https, because it takes ports 80 and 443.
   web:
     image: caddy:2
+    profiles: [https]
     restart: unless-stopped
     depends_on: [app]
     ports: ["80:80", "443:443"]
     environment:
-      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+      SITE_ADDRESS: ${SITE_ADDRESS:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data

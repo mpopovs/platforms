@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useActionState, useEffect } from 'react';
 import { loginAction } from '@/app/actions';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ export function LoginForm() {
   const [state, action, pending] = useActionState(loginAction, null);
 
   useEffect(() => {
-    if (state?.success) window.location.href = '/admin/viewers';
+    if (state?.success) window.location.href = `${BASE_PATH}/admin/viewers`;
   }, [state]);
 
   return (

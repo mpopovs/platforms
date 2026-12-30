@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
@@ -166,7 +167,7 @@ export function ModelCarousel({
       }
       try {
         const data = await fetchJsonWithOfflineCopy<{ models?: ViewerModelWithAllTextures[] }>(
-          `/api/viewer-models-all-textures/${viewerId}`
+          `${BASE_PATH}/api/viewer-models-all-textures/${viewerId}`
         );
         setAllModelsWithTextures(data.models || []);
       } catch (err) {

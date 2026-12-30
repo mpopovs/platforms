@@ -116,6 +116,8 @@ const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+  // Facts about the database itself, such as the base path in its file addresses.
+  `CREATE TABLE app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 ];
 
 /** Open a database file with the settings the app relies on, and bring its schema up to date. */

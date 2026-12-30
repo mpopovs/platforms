@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState, useEffect, use, useCallback } from 'react';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -107,7 +108,7 @@ function ClassroomTexturesDialog({
     try {
       const results = await Promise.all(
         models.map(async (m) => {
-          const res = await fetch(`/api/model-textures/${m.id}?viewerId=${classroomViewerId}`);
+          const res = await fetch(`${BASE_PATH}/api/model-textures/${m.id}?viewerId=${classroomViewerId}`);
           const data = res.ok ? await res.json() : { textures: [] };
           return { modelId: m.id, modelName: m.name, textures: (data.textures || []) as any[] };
         })
@@ -126,7 +127,7 @@ function ClassroomTexturesDialog({
     if (!confirm('Delete this texture? This cannot be undone.')) return;
     setDeletingId(textureId);
     try {
-      const res = await fetch(`/api/model-textures/${modelId}?textureId=${textureId}`, { method: 'DELETE' });
+      const res = await fetch(`${BASE_PATH}/api/model-textures/${modelId}?textureId=${textureId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       setTexturesByModel((prev) => ({
         ...prev,
@@ -441,10 +442,10 @@ function ModelRow({
     reader.readAsText(file);
   };
 
-  const qrCodeUrl = `/api/qr-code/${model.id}`;
-  const textureTemplateUrl = `/api/texture-template/${model.id}`;
+  const qrCodeUrl = `${BASE_PATH}/api/qr-code/${model.id}`;
+  const textureTemplateUrl = `${BASE_PATH}/api/texture-template/${model.id}`;
   const shortLink = model.short_code && typeof window !== 'undefined'
-    ? `${window.location.origin}/u/${model.short_code}` : null;
+    ? `${window.location.origin}${BASE_PATH}/u/${model.short_code}` : null;
 
   const handleDeleteModel = async () => {
     if (!confirm(`Are you sure you want to delete "${model.name}"? This will also delete all associated textures.`)) return;
@@ -530,7 +531,7 @@ function ModelRow({
             >
               <FileImage className="h-4 w-4" />
             </button>
-            <a href={`/api/aruco-markers/${model.id}?format=svg`} download title="Download ArUco SVG">
+            <a href={`${BASE_PATH}/api/aruco-markers/${model.id}?format=svg`} download title="Download ArUco SVG">
               <button className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-gray-800 transition-colors">
                 <Code className="h-4 w-4" />
               </button>
@@ -622,7 +623,7 @@ function ModelRow({
                     const formData = new FormData();
                     formData.append('modelId', model.id);
                     formData.append('file', file);
-                    const response = await fetch('/api/upload-uv-map', { method: 'POST', body: formData });
+                    const response = await fetch(`${BASE_PATH}/api/upload-uv-map`, { method: 'POST', body: formData });
                     if (!response.ok) throw new Error('Upload failed');
                     const result = await response.json();
                     if (result.success) { setShowUVMapDialog(false); onDelete(); }
@@ -823,7 +824,7 @@ function KlaseWorksheetsPanel({ viewerId, viewerName, hasPin }: { viewerId: stri
   const [printLoading, setPrintLoading] = useState(false);
 
   const endpoint = (format: 'pdf' | 'html') =>
-    `/api/admin/klase/${viewerId}/worksheets?lang=${lang}&format=${format}&template=${template}`;
+    `${BASE_PATH}/api/admin/klase/${viewerId}/worksheets?lang=${lang}&format=${format}&template=${template}`;
 
   async function downloadPdf() {
     setPdfLoading(true);
@@ -945,7 +946,7 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
     const fetchViewerData = async () => {
       try {
         // Fetch viewer details
-        const response = await fetch(`/api/viewers/${viewerId}`);
+        const response = await fetch(`${BASE_PATH}/api/viewers/${viewerId}`);
         if (!response.ok) throw new Error('Failed to fetch viewer');
         const viewerData = await response.json();
         setViewer(viewerData);
@@ -1010,7 +1011,7 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
   }
 
   const viewerUrl = typeof window !== 'undefined' 
-    ? `${window.location.origin}/v/${viewer.short_code || viewer.id}`
+    ? `${window.location.origin}${BASE_PATH}/v/${viewer.short_code || viewer.id}`
     : `/v/${viewer.short_code || viewer.id}`;
 
   return (
@@ -1251,7 +1252,7 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
                     if (!confirm('Remove the current logo?')) return;
                     
                     try {
-                      const response = await fetch('/api/remove-viewer-logo', {
+                      const response = await fetch(`${BASE_PATH}/api/remove-viewer-logo`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ viewerId: viewer.id })
@@ -1287,7 +1288,7 @@ export default function ViewerDetailPage({ params }: { params: Promise<{ viewerI
                     formData.append('viewerId', viewer.id);
                     formData.append('file', file);
 
-                    const response = await fetch('/api/upload-viewer-logo', {
+                    const response = await fetch(`${BASE_PATH}/api/upload-viewer-logo`, {
                       method: 'POST',
                       body: formData
                     });

@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState, useRef, useEffect, type CSSProperties } from 'react';
 import Link from 'next/link';
 import {
@@ -660,7 +661,7 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
   async function save() {
     setSaveState('saving');
     try {
-      const res = await fetch(`/api/viewers/${viewer.id}/worksheet-layout`, {
+      const res = await fetch(`${BASE_PATH}/api/viewers/${viewer.id}/worksheet-layout`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ layout }),
       });
@@ -1102,7 +1103,7 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
                     const fd = new FormData();
                     fd.append('viewerId', viewer.id);
                     fd.append('file', file);
-                    const res = await fetch('/api/worksheet-image', { method: 'POST', body: fd });
+                    const res = await fetch(`${BASE_PATH}/api/worksheet-image`, { method: 'POST', body: fd });
                     const json = await res.json();
                     if (res.ok && json.url) {
                       if (effectiveScope === 'shared') {
@@ -1270,7 +1271,7 @@ export default function WorksheetBuilder({ viewer, models }: { viewer: Viewer; m
 
           {/* Preview */}
           {currentModel && (
-            <a href={`/api/texture-template/${currentModel.id}`} target="_blank" rel="noopener noreferrer">
+            <a href={`${BASE_PATH}/api/texture-template/${currentModel.id}`} target="_blank" rel="noopener noreferrer">
               <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5">
                 <Eye className="h-3.5 w-3.5" />Preview
               </Button>

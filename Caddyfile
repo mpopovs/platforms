@@ -1,5 +1,5 @@
-# Gets and renews the HTTPS certificate for PUBLIC_URL by itself.
-{$PUBLIC_URL} {
+# Gets and renews the HTTPS certificate for SITE_ADDRESS by itself.
+{$SITE_ADDRESS} {
 	encode zstd gzip
 	request_body {
 		max_size 60MB

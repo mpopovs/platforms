@@ -1,5 +1,6 @@
 'use client';
 
+import { BASE_PATH } from '@/lib/base-path';
 import { useState, useEffect } from 'react';
 import { useActionState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -87,8 +88,8 @@ function ViewerTexturesDialog({
       const results = await Promise.all(
         models.map(async (m) => {
           const url = classroomViewerId
-            ? `/api/model-textures/${m.id}?viewerId=${classroomViewerId}`
-            : `/api/model-textures/${m.id}`;
+            ? `${BASE_PATH}/api/model-textures/${m.id}?viewerId=${classroomViewerId}`
+            : `${BASE_PATH}/api/model-textures/${m.id}`;
           const res = await fetch(url);
           const data = res.ok ? await res.json() : { textures: [] };
           return { modelId: m.id, textures: (data.textures || []) as Texture[] };
@@ -108,7 +109,7 @@ function ViewerTexturesDialog({
     if (!confirm('Delete this texture? This cannot be undone.')) return;
     setDeletingId(textureId);
     try {
-      const res = await fetch(`/api/model-textures/${modelId}?textureId=${textureId}`, { method: 'DELETE' });
+      const res = await fetch(`${BASE_PATH}/api/model-textures/${modelId}?textureId=${textureId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       setTexturesByModel((prev) => ({
         ...prev,
@@ -127,7 +128,7 @@ function ViewerTexturesDialog({
     const { texture, sourceModelId } = textureToMove;
     setMovingId(texture.id);
     try {
-      const response = await fetch(`/api/model-textures/${sourceModelId}`, {
+      const response = await fetch(`${BASE_PATH}/api/model-textures/${sourceModelId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ textureId: texture.id, targetModelId }),

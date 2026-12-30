@@ -260,3 +260,29 @@ describe('import of one viewer with its drawings put aside', () => {
     assert.ok(!fs.existsSync(path.join(folder, 'files', 'original-photos')), 'photos stay on the old site');
   });
 });
+
+test('file addresses follow the app when it moves to another path', async () => {
+  const folder = path.join(root, 'moved');
+  const read = (basePath: string, sql: string) =>
+    new Promise<string>((resolve, reject) => {
+      const child = spawn(
+        process.execPath,
+        ['--import', 'tsx', '-e', `const q = require('./lib/db').getDb().prepare(process.argv[1]); console.log(JSON.stringify(q.reader ? q.all() : q.run()));`, sql],
+        { env: { ...process.env, DATA_DIR: folder, NEXT_PUBLIC_BASE_PATH: basePath } }
+      );
+      let output = '';
+      child.stdout.on('data', (chunk) => (output += chunk));
+      child.stderr.on('data', (chunk) => (output += chunk));
+      child.on('close', (code) => (code === 0 ? resolve(output) : reject(new Error(output))));
+    });
+  await read('', `INSERT INTO viewers (id, name, pin_hash, logo_url, settings, created_at, updated_at) VALUES
+    ('v', 'v', 'x', '/files/viewer-logos/a.png', '{"src":"/files/viewer-logos/b.png","other":"https://x.y/files/viewer-logos/c.png"}', '', '')`);
+  const select = 'SELECT logo_url, settings FROM viewers';
+  const moved = {
+    logo_url: '/claypixels/files/viewer-logos/a.png',
+    settings: '{"src":"/claypixels/files/viewer-logos/b.png","other":"https://x.y/files/viewer-logos/c.png"}',
+  };
+  assert.deepEqual(JSON.parse(await read('/claypixels', select)), [moved]);
+  assert.deepEqual(JSON.parse(await read('/claypixels', select)), [moved]);
+  assert.equal(JSON.parse(await read('', select))[0].logo_url, '/files/viewer-logos/a.png');
+});

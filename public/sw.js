@@ -25,6 +25,8 @@
 // IndexedDB cache alone (see components/service-worker-registration.tsx and
 // components/model-3d.tsx).
 // v2: dropping v1 (on activate) clears saved pages that point at deleted build scripts.
+// The path the app runs under: '/claypixels' for /claypixels/sw.js, '' for /sw.js.
+const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '');
 const CACHE_NAME = 'viewer-cache-v2';
 const TEXTURE_CACHE = 'texture-cache-v1';
 const MODEL_CACHE = 'model-cache-v1';
@@ -53,9 +55,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME && 
-              cacheName !== TEXTURE_CACHE && 
-              cacheName !== MODEL_CACHE) {
+          if (/^(viewer|texture|model)-cache-/.test(cacheName) && ![CACHE_NAME, TEXTURE_CACHE, MODEL_CACHE].includes(cacheName)) {
             console.log('[SW] Deleting old cache:', cacheName);
             return caches.delete(cacheName);
           }
@@ -71,14 +71,14 @@ self.addEventListener('activate', (event) => {
 // come from the network — serving a cached copy first would show stale data
 // after saving and refreshing. Only display pages are cached for offline boot.
 function isLiveDataPage(url) {
-  return url.pathname.startsWith('/admin') || url.pathname.startsWith('/login');
+  return url.pathname.startsWith(BASE_PATH + '/admin') || url.pathname.startsWith(BASE_PATH + '/login');
 }
 
 function isStaticBuildAsset(url) {
   return (
-    url.pathname.startsWith('/_next/static/') ||
-    url.pathname === '/sw.js' ||
-    url.pathname === '/manifest.json' ||
+    url.pathname.startsWith(BASE_PATH + '/_next/static/') ||
+    url.pathname === BASE_PATH + '/sw.js' ||
+    url.pathname === BASE_PATH + '/manifest.json' ||
     /\.(js|css|woff2?|ttf|ico|png|jpg|jpeg|svg|webp)$/i.test(url.pathname)
   );
 }
@@ -143,16 +143,16 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Don't intercept API routes - let them go directly to the network
-  if (url.pathname.startsWith('/api/')) {
+  if (url.pathname.startsWith(BASE_PATH + '/api/')) {
     return;
   }
 
   // Uploaded models and textures: cache-first. A stored file never changes (a new
   // upload gets a new address), so a cached copy is always right.
-  if (url.origin === self.location.origin && url.pathname.startsWith('/files/')) {
+  if (url.origin === self.location.origin && url.pathname.startsWith(BASE_PATH + '/files/')) {
     // Visitors' original photos are for signed-in staff only and must not be kept.
-    if (url.pathname.startsWith('/files/original-photos/')) return;
-    const cacheName = url.pathname.startsWith('/files/3d-models/') ? MODEL_CACHE : TEXTURE_CACHE;
+    if (url.pathname.startsWith(BASE_PATH + '/files/original-photos/')) return;
+    const cacheName = url.pathname.startsWith(BASE_PATH + '/files/3d-models/') ? MODEL_CACHE : TEXTURE_CACHE;
     event.respondWith(
       caches.open(cacheName).then((cache) =>
         cache.match(event.request).then(
@@ -183,7 +183,7 @@ self.addEventListener('fetch', (event) => {
             .then((freshResponse) => {
               if (freshResponse && freshResponse.ok) {
                 cache.put(event.request, freshResponse.clone());
-              } else if (freshResponse && freshResponse.status === 404 && !cachedResponse && url.pathname.startsWith('/_next/static/')) {
+              } else if (freshResponse && freshResponse.status === 404 && !cachedResponse && url.pathname.startsWith(BASE_PATH + '/_next/static/')) {
                 // The page asking for this was built by an older deploy: reload it once from the network.
                 recoverStalePage(event.clientId);
               }
@@ -216,7 +216,8 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data.type === 'CLEAR_CACHE') {
     event.waitUntil(
-      caches.keys().then((cacheNames) => {
+      // Other tools at the same web address have caches of their own.
+      Promise.resolve([CACHE_NAME, TEXTURE_CACHE, MODEL_CACHE]).then((cacheNames) => {
         return Promise.all(
           cacheNames.map((cacheName) => {
             console.log('[SW] Clearing cache:', cacheName);
