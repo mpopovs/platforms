@@ -22,12 +22,7 @@ docker compose up -d --build
 ```
 
 The app now answers on `127.0.0.1:8082` (`APP_PORT` in `.env`), which only the
-server itself can reach. A web server passes visitors on to it:
-
-- **nginx or another web server already runs there:** add the lines below to its site.
-- **Nothing uses ports 80 and 443:** set `COMPOSE_PROFILES=https` and `SITE_ADDRESS`
-  in `.env` before starting. A web server that gets its own HTTPS certificate
-  then starts too.
+server itself can reach. nginx passes visitors on to it. Add this to its site:
 
 ```nginx
 # Inside the server { } of edu.rotkomuzejs.lv. The path is passed on unchanged.
@@ -63,7 +58,7 @@ Then, in this folder on your computer:
 docker build --platform linux/amd64 -t claypixels-museum .    # another path: add --build-arg BASE_PATH=/other
 docker save claypixels-museum | gzip | ssh you@server 'gunzip | docker load'
 ssh you@server mkdir -p claypixels
-scp compose.yaml Caddyfile .env.example you@server:claypixels/
+scp compose.yaml .env.example you@server:claypixels/
 ```
 
 Building for the other processor type takes longer than usual. If your login on the server may not use Docker,

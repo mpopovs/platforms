@@ -1,4 +1,4 @@
-# The app and a nightly backup, and a web server with HTTPS if the server has none yet.
+# The app and a nightly backup. The server's own nginx passes visitors on to the app.
 # Settings are in .env (copy .env.example). Start with: docker compose up -d --build
 services:
   # Runs once at start: lets the app write to the backup folder, which Docker creates for root only.
@@ -50,19 +50,5 @@ services:
     volumes: *folders
     command: ["node_modules/.bin/tsx", "scripts/backup.ts", "--loop"]
 
-  # Started only with COMPOSE_PROFILES=https, because it takes ports 80 and 443.
-  web:
-    image: caddy:2
-    profiles: [https]
-    restart: unless-stopped
-    depends_on: [app]
-    ports: ["80:80", "443:443"]
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy:/data
-
 volumes:
   data:
-  caddy:
