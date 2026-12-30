@@ -72,6 +72,18 @@ docker compose exec app pnpm import-supabase                  # list the viewers
 docker compose exec app pnpm import-supabase --viewer hHk3    # copy one, with its classes and drawings
 ```
 
+For the Rothko Museum: only its own viewer, without classes, and the old
+drawings put aside instead of shown on the display.
+
+```bash
+docker compose exec app pnpm import-supabase --viewer rothko --without-classes --archive-drawings
+```
+
+The drawings are then small pictures in `files/old-drawings` in the data folder,
+sorted by model, with a list in `drawings.csv`. They are in the backup, and
+no web address leads to them. The full-size drawings and photos stay on the old site, so
+don't delete them there yet.
+
 Add `--without-names` to leave out children's names and ages. Short codes, PINs
 and drawing numbers stay the same, so copied viewers keep their 6-digit PIN
 until you make a new one, which has 4 digits. Teachers' email addresses are

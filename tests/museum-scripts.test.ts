@@ -6,6 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import sharp from 'sharp';
 
 /** Runs the import, backup and restore scripts the way staff do, against a stand-in for the old Supabase site. */
 
@@ -15,13 +16,15 @@ const backupDir = path.join(root, 'backup');
 const dbFile = path.join(dataDir, 'claypixels.db');
 let server: http.Server;
 let address = '';
+let picture: Buffer;
 
+let currentData = dataDir;
 function run(script: string, ...args: string[]): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--import', 'tsx', `scripts/${script}.ts`, ...args], {
       env: {
         ...process.env,
-        DATA_DIR: dataDir,
+        DATA_DIR: currentData,
         BACKUP_DIR: backupDir,
         SUPABASE_URL: address,
         SUPABASE_SERVICE_ROLE_KEY: 'key',
@@ -96,11 +99,13 @@ const tables: Record<string, any[]> = {
 };
 
 before(async () => {
+  picture = await sharp({ create: { width: 2048, height: 2048, channels: 3, background: '#c33' } }).png().toBuffer();
   server = http.createServer((req, res) => {
     const url = new URL(req.url!, 'http://x');
     if (req.method !== 'GET' || req.headers.apikey !== 'key') return void res.writeHead(403).end();
     if (url.pathname.startsWith('/storage/v1/object/')) {
       if (url.pathname.includes('gone')) return void res.writeHead(400).end('{"error":"not_found"}');
+      if (url.pathname.includes('processed-textures')) return void res.end(picture);
       return void res.end(`file ${url.pathname}`);
     }
     let rows = tables[url.pathname.replace('/rest/v1/', '')] ?? [];
@@ -218,5 +223,40 @@ describe('import from the old site, then backup and restore', () => {
     assert.equal(code, 0, output);
     assert.match(output, /password: \S{16}/);
     assert.equal(query('SELECT email FROM staff')[0].email, 'staff@museum.test');
+  });
+});
+
+describe('import of one viewer with its drawings put aside', () => {
+  const folder = path.join(root, 'archive-data');
+  before(() => (currentData = folder));
+  after(() => (currentData = dataDir));
+
+  test('copies the viewer and models, and keeps small pictures of the drawings outside the display', async () => {
+    const { code, output } = await run(
+      'import-supabase', '--viewer', 'museum', '--without-classes', '--archive-drawings', '--allow-missing'
+    );
+    assert.equal(code, 1, 'two viewers have "museum" in their name');
+    assert.match(output, /Several viewers match/);
+
+    const result = await run('import-supabase', '--viewer', 'hHk3', '--without-classes', '--archive-drawings', '--allow-missing');
+    assert.equal(result.code, 2, result.output); // One drawing is missing on the old site.
+    const db = new Database(path.join(folder, 'claypixels.db'), { readonly: true });
+    const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    assert.deepEqual(db.prepare('SELECT id FROM viewers').all(), [{ id: 'v1' }]);
+    assert.equal(count('viewer_models'), 1);
+    assert.equal(count('model_textures'), 0);
+    assert.equal(count('classroom_registrations') + count('teacher_survey_responses'), 0);
+    assert.deepEqual(db.prepare('SELECT value FROM counters').all(), [{ value: 90 }]);
+    db.close();
+
+    const archive = path.join(folder, 'files', 'old-drawings', 'v1');
+    const drawing = path.join(archive, 'Cup_m1', '42_2026-05-01_t2.webp'); // Drawn in a class, kept with the museum's model.
+    const { width, format } = await sharp(drawing).metadata();
+    assert.deepEqual([width, format], [1024, 'webp']);
+    const list = fs.readFileSync(path.join(archive, 'drawings.csv'), 'utf8');
+    assert.match(list, /"Cup_m1\/41_2026-05-01_t1\.webp","41","2026-05-01T10:00:00\.000Z","m1","Cup","t1"/);
+    assert.doesNotMatch(list, /Anna/);
+    assert.ok(!fs.existsSync(path.join(folder, 'old-drawings-part')));
+    assert.ok(!fs.existsSync(path.join(folder, 'files', 'original-photos')), 'photos stay on the old site');
   });
 });

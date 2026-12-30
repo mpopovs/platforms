@@ -9,14 +9,23 @@
  *   ... pnpm import-supabase --viewer hHk3 [--viewer ...]
  *       copies them with their classes, models, drawings, survey answers and exhibitions
  *
+ *   --viewer also takes a part of the name, such as --viewer rothko
+ *
+ *   --without-classes  copy the museum viewer only, not its classes
+ *   --archive-drawings save the drawings as small pictures in DATA_DIR/files/old-drawings
+ *                      instead of showing them on the display
  *   --without-names    leave out children's names and ages
  *   --allow-missing    go on when a file no longer exists on the old site
  *
  * Staff logins are not copied; use `pnpm create-staff`.
  */
+import { existsSync } from 'node:fs';
+import fs from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
+import { getDataDir } from '../lib/config';
 import { getDb } from '../lib/db';
-import { BUCKETS, type Bucket, saveFile, trashFiles } from '../lib/storage';
+import { BUCKETS, type Bucket, getFilesDir, saveFile, trashFiles } from '../lib/storage';
 
 type Row = Record<string, any>;
 
@@ -24,6 +33,8 @@ const args = process.argv.slice(2);
 const wanted = args.filter((_, i) => args[i - 1] === '--viewer');
 const withoutNames = args.includes('--without-names');
 const allowMissing = args.includes('--allow-missing');
+const withoutClasses = args.includes('--without-classes');
+const archiveDrawings = args.includes('--archive-drawings');
 
 const SOURCE = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
@@ -135,6 +146,57 @@ async function inParallel<T>(items: T[], label: string, work: (item: T) => Promi
   await Promise.all(Array.from({ length: 6 }, worker));
 }
 
+// ─── Archive of old drawings ────────────────────────────────────────────────
+
+const ARCHIVE_SIZE = 1024;
+const archivePart = () => path.join(getDataDir(), 'old-drawings-part');
+const archiveFolder = (viewerId: string) => path.join(getFilesDir(), 'old-drawings', viewerId);
+const archived: Array<{ file: string; row: Row }> = [];
+
+/** Save a small copy of a drawing. The address isn't public: /files only serves the folders the app uses. */
+async function archiveDrawing(texture: Row, model: Row, number: number | undefined): Promise<void> {
+  const url = texture.corrected_texture_url?.startsWith('local://') ? texture.original_photo_url : texture.corrected_texture_url;
+  const match = STORED_FILE.exec(url ?? '');
+  if (!match) return void missing.push(url ?? `drawing ${texture.id} without a picture`);
+  const response = await request(`/storage/v1/object/${match[1]}/${match[2]}`);
+  if (response.status === 404 || response.status === 400) return void missing.push(url);
+  if (!response.ok) throw new Error(`Downloading ${url} failed: HTTP ${response.status}`);
+  const original = Buffer.from(await response.arrayBuffer());
+
+  const safe = (value: string) => value.normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
+  const name = `${number ?? 'no-number'}_${iso(texture.uploaded_at).slice(0, 10)}_${safe(texture.id)}`;
+  let picture: Buffer = original;
+  let extension = 'webp';
+  try {
+    picture = await sharp(original)
+      .rotate()
+      .resize({ width: ARCHIVE_SIZE, height: ARCHIVE_SIZE, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 75 })
+      .toBuffer();
+  } catch {
+    extension = safe(path.extname(match[2]).slice(1)); // Not readable as a picture: keep it as it is.
+  }
+  const file = path.join(model.viewer_id, `${safe(model.name)}_${safe(model.id)}`, `${name}.${extension}`);
+  await fs.mkdir(path.dirname(path.join(archivePart(), file)), { recursive: true });
+  await fs.writeFile(path.join(archivePart(), file), picture);
+  archived.push({ file, row: { ...texture, model_name: model.name, queue_number: number ?? '', bytes: picture.length, old_bytes: original.length } });
+}
+
+/** A list beside the pictures, so they can be put back on a model later. Children's names are not in it. */
+async function writeArchiveLists(): Promise<void> {
+  const columns = ['file', 'number', 'uploaded_at', 'model_id', 'model_name', 'drawing_id'];
+  const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+  for (const viewerId of new Set(archived.map(({ file }) => file.split(path.sep)[0]))) {
+    const lines = archived
+      .filter(({ file }) => file.split(path.sep)[0] === viewerId)
+      .sort((a, b) => iso(a.row.uploaded_at).localeCompare(iso(b.row.uploaded_at)))
+      .map(({ file, row }) =>
+        [path.relative(viewerId, file), row.queue_number, iso(row.uploaded_at), row.model_id, row.model_name, row.id].map(quote).join(',')
+      );
+    await fs.writeFile(path.join(archivePart(), viewerId, 'drawings.csv'), [columns.join(','), ...lines, ''].join('\n'));
+  }
+}
+
 // ─── The import ─────────────────────────────────────────────────────────────
 
 /** Settings of features this version doesn't have. */
@@ -165,13 +227,18 @@ async function main() {
   }
 
   const chosen = wanted.map((name) => {
-    const viewer = museumViewers.find((v) => v.short_code === name || v.id === name);
-    if (!viewer) throw new Error(`There is no museum viewer "${name}" on the old site.`);
-    return viewer;
+    const exact = museumViewers.find((v) => v.short_code === name || v.id === name);
+    const byName = museumViewers.filter((v) => v.name.toLowerCase().includes(name.toLowerCase()));
+    if (!exact && byName.length === 0) throw new Error(`There is no museum viewer "${name}" on the old site.`);
+    if (!exact && byName.length > 1) {
+      const list = byName.map((v) => `  ${v.short_code ?? v.id}  ${v.name}`).join('\n');
+      throw new Error(`Several viewers match "${name}". Use the short code of one of them:\n${list}`);
+    }
+    return exact ?? byName[0];
   });
   const chosenIds = new Set<string>(chosen.map((viewer) => viewer.id));
   // Museum viewers first, because classes refer to them.
-  const viewers = [...chosen, ...allViewers.filter((viewer) => chosenIds.has(viewer.parent_viewer_id))];
+  const viewers = [...chosen, ...(withoutClasses ? [] : allViewers.filter((viewer) => chosenIds.has(viewer.parent_viewer_id)))];
   const viewerIds = viewers.map((viewer) => viewer.id as string);
   const known = new Set(viewerIds);
 
@@ -179,10 +246,17 @@ async function main() {
   const existing = viewers.find((viewer) => db.prepare('SELECT 1 FROM viewers WHERE id = ?').get(viewer.id));
   if (existing) throw new Error(`"${existing.name}" is already here. Delete it first to import it again.`);
 
+  if (archiveDrawings) {
+    const old = [...chosenIds].map(archiveFolder).find((folder) => existsSync(folder));
+    if (old) throw new Error(`There are already old drawings in ${old}. Move that folder away first.`);
+    await fs.rm(archivePart(), { recursive: true, force: true }); // Left over from an import that was cut off.
+  }
+
   console.log('Reading the old database…');
   const models = await readWhereIn('viewer_models', 'viewer_id', [...chosenIds]);
   const allTextures = await readWhereIn('model_textures', 'model_id', models.map((model) => model.id));
-  const queue = await readWhereIn('texture_queue', 'viewer_id', viewerIds);
+  // By drawing, not by viewer: a class's drawings are numbered under the class.
+  const queue = await readWhereIn('texture_queue', 'texture_id', allTextures.map((texture) => texture.id));
   const registrations = await readWhereIn('classroom_registrations', 'viewer_id', viewerIds);
   const answers = await readWhereIn('teacher_survey_responses', 'viewer_id', viewerIds);
   const allExhibitions = await readTable('exhibition_configs');
@@ -208,7 +282,9 @@ async function main() {
     model.texture_template_url = await copyIfAny(model.texture_template_url, model.viewer_id);
     model.uv_map_url = await copyIfAny(model.uv_map_url, model.viewer_id);
   });
+  const modelOf = new Map(models.map((model) => [model.id, model]));
   await inParallel(allTextures, 'drawings', async (texture) => {
+    if (archiveDrawings) return archiveDrawing(texture, modelOf.get(texture.model_id)!, numberOf.get(texture.id));
     // Drawings from the old website widget had no processed picture of their own, only the photo.
     texture.corrected_texture_url = texture.corrected_texture_url?.startsWith('local://')
       ? await copyFile(texture.original_photo_url, texture.model_id, BUCKETS.PROCESSED_TEXTURES)
@@ -222,7 +298,12 @@ async function main() {
     if (missing.length > 20) console.log(`  … and ${missing.length - 20} more`);
     if (!allowMissing) throw new Error('Nothing was imported. Add --allow-missing to import without them.');
   }
-  const textures = allTextures.filter((texture) => texture.corrected_texture_url);
+  const textures = archiveDrawings ? [] : allTextures.filter((texture) => texture.corrected_texture_url);
+
+  if (archived.length > 0) {
+    await writeArchiveLists();
+    await fs.mkdir(path.dirname(archiveFolder('x')), { recursive: true });
+  }
 
   console.log('Saving…');
   const insert = (table: string, columns: string[], rows: Row[]) => {
@@ -297,6 +378,11 @@ async function main() {
     ).run(highestNumber);
   })();
 
+  for (const viewerId of new Set(archived.map(({ file }) => file.split(path.sep)[0]))) {
+    await fs.rename(path.join(archivePart(), viewerId), archiveFolder(viewerId));
+  }
+  await fs.rm(archivePart(), { recursive: true, force: true });
+
   // Counted again from the new database, not from what was sent to it.
   const marks = viewerIds.map(() => '?').join(', ');
   const count = (table: string, column = 'viewer_id') =>
@@ -305,15 +391,19 @@ async function main() {
     { what: 'viewers and classes', old: viewers.length, new: count('viewers', 'id') },
     { what: 'models', old: models.length, new: count('viewer_models') },
     {
-      what: 'drawings',
+      what: archiveDrawings ? 'drawings saved in the archive' : 'drawings',
       old: allTextures.length,
-      new: count('model_textures t JOIN viewer_models m ON m.id = t.model_id', 'm.viewer_id'),
+      new: archiveDrawings ? archived.length : count('model_textures t JOIN viewer_models m ON m.id = t.model_id', 'm.viewer_id'),
     },
     { what: 'class registrations', old: registrations.length, new: count('classroom_registrations') },
     { what: 'teacher survey answers', old: answers.length, new: count('teacher_survey_responses') },
   ];
   console.table(result);
   console.log(`${exhibitions.length} exhibitions and ${savedUrls.length} files copied.`);
+  if (archived.length > 0) {
+    const mb = (key: string) => (archived.reduce((sum, { row }) => sum + row[key], 0) / 1024 / 1024).toFixed(1);
+    console.log(`Old drawings: ${mb('old_bytes')} MB made into ${mb('bytes')} MB, in ${path.dirname(archiveFolder('x'))}`);
+  }
   console.log(`The next drawing gets number ${highestNumber + 1}.`);
   const others = allExhibitions.filter((row) => !exhibitions.includes(row));
   if (others.length > 0) {
@@ -330,5 +420,6 @@ main().catch(async (error) => {
   // The database is written in one go at the end, so only files copied so far have to be cleared away.
   await Promise.allSettled(copies.values());
   await trashFiles(savedUrls);
+  await fs.rm(archivePart(), { recursive: true, force: true });
   process.exit(1);
 });
