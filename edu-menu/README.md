@@ -39,8 +39,10 @@ Then load it and add HTTPS:
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d edu.rotkomuzejs.lv --redirect
+sudo certbot run -a webroot -w /srv/edu/site -i nginx -d edu.rotkomuzejs.lv --redirect
 ```
+
+Certbot renews the certificate through `/srv/edu/site`, so keep that folder in place.
 
 ## Add or change a tool
 
