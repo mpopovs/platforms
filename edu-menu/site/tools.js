@@ -7,7 +7,7 @@ const TOOLS = [
   {
     name: "Claypixels",
     url: "/claypixels",
-    ready: false,
+    ready: true,
     picture: "claypixels.svg",
     lv: "Izkrāsojiet darba lapu, nofotografējiet to ar tālruni un apskatiet savu zīmējumu uz 3D modeļa.",
     en: "Colour a worksheet, photograph it with your phone, and see your drawing on a 3D model.",
