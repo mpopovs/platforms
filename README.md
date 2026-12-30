@@ -21,13 +21,13 @@ cp .env.example .env     # fill in the web address, museum name and first staff 
 docker compose up -d --build
 ```
 
-The app now answers on `127.0.0.1:8082` (`APP_PORT` in `.env`), which only the
+The app now answers on `127.0.0.1:8085` (`APP_PORT` in `.env`), which only the
 server itself can reach. nginx passes visitors on to it. Add this to its site:
 
 ```nginx
 # Inside the server { } of edu.rotkomuzejs.lv. The path is passed on unchanged.
 location ~ ^/claypixels(/|$) {
-    proxy_pass http://127.0.0.1:8082;
+    proxy_pass http://127.0.0.1:8085;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto $scheme;
     # Without this line, one visitor's wrong PINs lock out everybody.
